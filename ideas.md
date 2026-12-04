@@ -57,7 +57,7 @@ research.bob.queue.eth                            llama-70b.alice.queue.eth
 
 ## Answer 2: Payment
 
-**The constraint.** One SLH-DSA signature costs about **1.1M gas** to verify on-chain and is **7,856 bytes** long. That cannot happen on every $0.001 call. The design has to keep post-quantum checks off-chain except at the edges.
+**The constraint.** One SLH-DSA signature costs about **1.3M gas** to verify on-chain (on Hedera, split over 2–3 transactions because of a per-transaction SHA-256 cap) and is **7,856 bytes** long. That cannot happen on every $0.001 call. The design has to keep post-quantum checks off-chain except at the edges.
 
 **Chosen design: post-quantum payment channels with cumulative vouchers.**
 
@@ -243,7 +243,7 @@ Reference project: [Quantum Smart Wallet](https://github.com/andreysobol/quantum
 - [ ] Discovery: a directory contract indexing `queue.eth` subnames, or reading ENS records only? Hedera gives extra points for discoverability through UCP or a directory.
 - [ ] Voucher channels vs. the session-key fallback: try the channel first, cut to the fallback if it's not working by mid-hackathon.
 - [ ] Protocol fee size, and the operator bond size for slashing.
-- [ ] Do `@noble/post-quantum` SLH-DSA signatures pass their Solidity verifier?
+- [x] Do `@noble/post-quantum` SLH-DSA signatures pass their Solidity verifier? Yes (checkpoint 3); signing takes ~1.7 s.
 - [ ] Does x402 on Hedera accept a custom voucher in its payment header, or do we wrap x402 around channel vouchers ourselves?
 - [ ] Pending actions: store them in `AgentAccount` ourselves, or use Hedera Schedule Service scheduled transactions (which also expire on their own)?
 - [ ] Which limits go in the first policy version: per-call price, daily spend, channel deposit cap, minimum provider reputation?

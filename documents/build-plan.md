@@ -36,9 +36,10 @@ Rules:
 ## Progress
 
 - [x] 1 — Contract project ready
-- [ ] 2 — Quantum-safe signature check on Hedera
-- [ ] 3 — The JavaScript signer matches the contract
-- [ ] 4 — Quick checks (ERC-8004, viem coinType, ENSIP keys)
+- [x] 2 — Quantum-safe signature check on Hedera (no-go as one transaction → 2b)
+- [x] 2b — Check a signature in steps (Hedera's SHA-256 cap)
+- [x] 3 — The JavaScript signer matches the contract
+- [x] 4 — Quick checks (ERC-8004, viem coinType, ENSIP keys)
 - [ ] 5 — `AgentAccount` part 1
 - [ ] 6 — First real money move
 - [ ] 7 — `AgentFactory` + `BondManager` (bond part)
@@ -150,9 +151,30 @@ deploy script and a script that sends a real signature.
 **Verified at the stop.** The real gas cost is written in ARCHITECTURE §12. **Go/no-go:** if it fails, we change the
 wallet design before going further.
 
+## Checkpoint 2b — Check a signature in steps
+
+**Goal.** Verify a quantum-safe signature on Hedera even though one full check is too much SHA-256 work for one
+transaction.
+
+**Why.** Checkpoint 2 found that Hedera caps the SHA-256 work in one transaction at about 4,000 blocks. One check
+needs 4,000 to 7,900, depending on the message (guide §9).
+
+**Write (Claude, at your request).** `SlhDsaStepVerifier`: `start` hashes the message, then runs the FORS part and the
+first few layers; `resume` runs more layers; the last step compares the result with the public key and records the
+message as verified. The signer chooses the split. Usually 2 transactions, rarely 3. The checkpoint 2 probe is
+removed.
+
+**Check.** 18 tests, including a fuzz test that must agree with the original verifier on every flipped byte.
+
+**Verified at the stop.** On Hedera testnet, a valid signature ends `Verified` in two transactions, and a tampered one
+ends `Rejected`.
+
 ## Checkpoint 3 — The JavaScript signer matches the contract
 
-**Goal.** Our agents can make signatures that the contract accepts.
+**Goal.** Our agents can make signatures that the contract accepts, and know how to split each check.
+
+The signer also counts the SHA-256 work for each layer (it knows every value, because it made the signature) and
+picks the layers for each step so that every step stays under Hedera's cap.
 
 **Understand first.** Two libraries can follow the same standard and still put the bytes in a different order. Only a
 real test shows whether they match.
@@ -188,10 +210,13 @@ relayer can carry a call, but only the PQ signature allows it. Replay protection
 chain id, the wallet address and a nonce (a counter that goes up by one each time), so the same signature can't be used
 twice or on another chain.
 
-**Write (together).** Store the 32-byte PQ public key and a nonce.
-`execute(target, value, data, nonce, slhSig)` checks the signature over
-`keccak256(chainId, address(this), nonce, target, value, data)`, increases the nonce, then makes the call. Link
-(associate) USDC `0.0.429274` in the constructor through the HTS precompile.
+**Write (together).** Store the 32-byte PQ public key, a nonce and the `SlhDsaStepVerifier` address.
+`execute(target, value, data, nonce)` builds the message `keccak256(chainId, address(this), nonce, target, value,
+data)` and asks the verifier `isVerified(pk, ctx, message)`. The relayer has already run the signature check in steps
+(checkpoint 2b). Then it increases the nonce and makes the call. Link (associate) USDC `0.0.429274` in the
+constructor through the HTS precompile.
+Also `isValidSignature` (ERC-1271), answering yes when `SlhDsaStepVerifier.isVerified` holds for the digest. ENSIP-28
+needs it (checkpoint 4).
 
 **Check.** `forge test`.
 
@@ -213,8 +238,9 @@ twice or on another chain.
 
 **Goal.** One call creates an operator: a PQ wallet, a bond, and an ERC-8004 entry.
 
-**Write (together).** Deploy `AgentAccount` with CREATE2 (so its address is known in advance), take the bond, register
-in ERC-8004, emit `OperatorCreated`. Slashing comes later, at checkpoint 17.
+**Write (together).** Deploy `AgentAccount` with CREATE2 (so its address is known in advance), take the bond, emit
+`OperatorCreated`. Each `AgentAccount` registers **itself** in the live ERC-8004 `IdentityRegistry`
+(`0x8004A818…BD9e`) from its constructor, so it owns its entry and is its `agentWallet` (checkpoint 4). Slashing comes later, at checkpoint 17.
 
 ## Checkpoint 8 — `QueueDirectory`
 
@@ -241,7 +267,9 @@ VerifiableFactory. Claude writes the script that points `queue.eth`'s subregistr
 **Write (Claude).** A service that watches `OperatorCreated`, creates `alice.queue.eth` and `llama-70b.alice.queue.eth`,
 writes the records in ARCHITECTURE §6.4, and lists the service in `QueueDirectory`.
 
-**Verified at the stop.** viem looks up both names and gets the Hedera address and the price.
+**Verified at the stop.** viem looks up both names and gets the Hedera address and the price:
+`cd agents && node src/ens/checkResolve.ts alice.queue.eth` prints the `AgentAccount` (finishes ARCHITECTURE §12's viem
+item from checkpoint 4).
 
 ---
 

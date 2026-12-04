@@ -18,7 +18,7 @@ Queue lets AI agents **find, pay and check each other's inference using only an 
 - **Humans stay in the loop only for exceptions.** A human's **passkey** can tighten an agent's spending policy, approve an out-of-policy action, or freeze the agent. A passkey can never move funds by itself.
 - **Spot checks** re-run a sample of requests. A provider caught lying loses its bond and reputation, and the pruning loop revokes its service subname.
 
-**The trick:** quantum-safe signatures are expensive on-chain (~1.1M gas, 7.9 KB each), so Queue verifies them on-chain only when a channel opens and closes. Every call in between is checked off-chain. The agents' whole payment path is post-quantum without paying post-quantum gas on every call.
+**The trick:** quantum-safe signatures are expensive on-chain (7.9 KB each; on Hedera one check takes 2–3 transactions, ~1.3M gas, ~2.3 HBAR on testnet), so Queue verifies them on-chain only when a channel opens and closes. Every call in between is checked off-chain. The agents' whole payment path is post-quantum without paying post-quantum gas on every call.
 
 ---
 
@@ -309,9 +309,9 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 
 | Contract | Responsibility |
 |---|---|
-| `SlhDsaVerifier.sol` | SLH-DSA-SHA2-128s verification (from Quantum Smart Wallet, MIT). Pure; uses only the SHA-256 precompile. ~1.1M gas per signature. |
+| `SlhDsaStepVerifier.sol` | SLH-DSA-SHA2-128s verification (hash code from Quantum Smart Wallet, MIT), **split across transactions**: Hedera caps the SHA-256 work in one transaction at ~4,000 blocks and a check needs 4,000–7,900. `start` + `resume` (usually 2 transactions, rarely 3) end in `isVerified(pk, ctx, message) = true`. Live test: 671,604 + 631,541 gas. |
 | `AgentAccount.sol` | The quantum-safe wallet. Stores the 32-byte PQ public key, a nonce, a `guardian` (P-256 public key) and a `policy`. `execute(target, value, data, nonce, slhSig)` verifies the PQ signature over `keccak(chainId, this, nonce, target, value, data)`, then: if the call is within policy, runs it; otherwise stores it as a **pending action**. `approve(actionId, webauthnSig)` runs a pending action once the guardian signs. `freeze()` (guardian) stops all calls. `setPolicy` needs the guardian to tighten limits and guardian + PQ signature + timelock to loosen them. Associates the HTS tokens it holds (USDC). |
-| `AgentFactory.sol` | Deploys `AgentAccount`s with CREATE2, registers each in ERC-8004, takes the operator's bond into `BondManager`, emits `OperatorCreated` for the Namer. |
+| `AgentFactory.sol` | Deploys `AgentAccount`s with CREATE2 (each account registers **itself** in the live ERC-8004 `IdentityRegistry` from its constructor, so it is the entry's owner and `agentWallet`), takes the operator's bond into `BondManager`, emits `OperatorCreated` for the Namer. |
 | `ChannelEscrow.sol` | `open(serviceNode, payee, amount)`: buyer deposits USDC; refuses services not listed in `QueueDirectory`. `close(channelId, voucher, slhSig)`: provider redeems the **latest** cumulative voucher, one SLH-DSA verification, pays payee minus the protocol fee. `timeout(channelId)`: buyer reclaims after expiry if the provider never closes. Associates USDC (`0.0.429274` on testnet) in its constructor through the HTS precompile. |
 | `BondManager.sol` | Holds operator bonds. `slash(operator, evidence)` callable by the spot-checker role when a receipt's output hash mismatches a re-run. Slashed funds go partly to the harmed buyer, partly to the treasury. |
 | `QueueDirectory.sol` | Hedera-side mirror of live services: `serviceNode → (operator, AgentAccount, listed)`. Written only by the Namer. Read by `ChannelEscrow` and the frontend. |
@@ -341,9 +341,9 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 | `queue.price` | service | `0.002 USDC / 1k tokens` |
 | `queue.hcs-topic` | service | receipt log |
 | `queue.reputation` | operator, service | written by the Namer from receipts and spot checks |
-| `agent-registration[…]` (ENSIP-25) | operator | ERC-8004 entry on Hedera |
-| ENSIP-28 linked accounts | operator | the `AgentAccount`, consent signed with SLH-DSA |
-| `payment-preference` (ENSIP-31) | operator | USDC or HBAR on Hedera testnet |
+| `agent-registration[<registry>][<agentId>]` (ENSIP-25, text) | operator | value `"1"`. `<registry>` is the ERC-7930 address of the Hedera testnet IdentityRegistry: `0x00010000020128148004a818bfb912233c491871b3d84c89a494bd9e` |
+| `accounts[296]` and `accounts[296][0x<account>]` (ENSIP-28, **data** records) | operator | lists the `AgentAccount`; the proof is `abi.encode(expiresAt, signature)` over an EIP-712 `Consent` (domain chainId 11155111). Checked with ERC-1271 on the account: `AgentAccount.isValidSignature` answers yes when `SlhDsaStepVerifier.isVerified` holds for that digest, so the consent is SLH-DSA-signed and pre-verified in steps |
+| `payment-preference` (ENSIP-31, **data** record) | operator | ERC-7930 entries, in order: USDC on Hedera testnet `0x00010000020128140000000000000000000000000000000000068cda`, then HBAR `0x0001000002012800` |
 
 ### 6.5 Agent runtime (Node/TS, `agents/`)
 - **Provider server:** HTTP + MCP endpoint behind x402 middleware. Checks each voucher's SLH-DSA signature off-chain, checks the cumulative amount covers the call, serves inference, signs a receipt, posts its hash to HCS. Closes channels when they're idle, nearly full or near expiry.
@@ -353,7 +353,7 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
   - Header names follow whatever the Hedera x402 SDK uses (v2: `PAYMENT-REQUIRED` / `PAYMENT-SIGNATURE`; v1: `X-Payment`).
 - **Inference backend:** a local open model (e.g. via Ollama) at temperature 0 and a fixed seed, so spot checks can reproduce outputs. A hosted API can be wrapped too, but can't be spot-checked deterministically.
 - **Buyer client:** resolves names through the Universal Resolver, filters by price and reputation, enforces its own policy, opens channels through the relayer, signs vouchers, verifies receipts.
-- **PQ signer:** SLH-DSA in WASM (`slhts`/`rslh`, or `@noble/post-quantum` if its signatures pass the Solidity verifier byte for byte). Keys encrypted at rest.
+- **PQ signer:** `@noble/post-quantum` 0.7.1 (`agents/src/pq/slhDsa.ts`), hedged signing. Its signatures pass both Solidity verifiers. `agents/src/pq/stepPlan.ts` replays the contract's verification to count SHA-256 blocks and splits each on-chain check into `start` / `resume` steps of at most 3,000 blocks. Keys encrypted at rest.
 
 ### 6.6 Protocol services
 - **Relayer:** submits PQ-signed and passkey-approved calls to Hedera as jumbo EVM transactions; pays gas in HBAR.
@@ -366,7 +366,7 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 
 ### 7.1 Operator onboarding
 1. Operator generates an SLH-DSA key pair (in the agent runtime) and, optionally, enrolls a passkey on the guardian page.
-2. `AgentFactory.create(pqPubkey, guardian, policy, bond)` on Hedera deploys the `AgentAccount`, registers ERC-8004, posts the bond, emits `OperatorCreated`.
+2. `AgentFactory.create(pqPubkey, guardian, policy, bond)` on Hedera deploys the `AgentAccount` (which registers itself in ERC-8004), posts the bond, emits `OperatorCreated`.
 3. The Namer calls `QueueRegistrar` on Sepolia: creates `alice.queue.eth` with its own `UserRegistry`, sets `addr(2147483944)`, `queue.pq-pubkey`, `queue.guardian`, ENSIP-25/28/31 records.
 4. The Namer lists the operator in `QueueDirectory`.
 
@@ -386,7 +386,7 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 3. Provider returns the output plus a receipt `{channelId, serviceNode, requestHash, outputHash, modelHash, cumulativeAmount}` signed with SLH-DSA, and posts the receipt hash to its HCS topic.
 4. Buyer verifies the receipt against `queue.pq-pubkey` from ENS.
 
-**Latency note:** SLH-DSA-128s signing is slow (hundreds of milliseconds or more). To keep calls fast, a provider may extend a small credit (e.g. N calls or $X) and the buyer signs a voucher covering several calls at once. The credit limit bounds the provider's risk. Measure real signing time in week 1.
+**Latency note:** measured: SLH-DSA-128s signing takes **~1.7 s** (median, `@noble/post-quantum` on an Apple M4); checking takes **~2 ms**. So the provider checks vouchers instantly, but the buyer can't sign one per call without adding 1.7 s to each call. The buyer signs ahead, in the background: each voucher covers the next N calls (a running total a little above what's been used), and the provider extends credit up to the latest voucher. The credit limit bounds the provider's risk. If 1.7 s turns out too slow, the Rust/WASM signer (`rslh`) is the fallback.
 
 ### 7.5 Closing and settlement
 1. Provider calls `ChannelEscrow.close(channelId, latestVoucher, slhSig)` through its own `AgentAccount`. **On-chain PQ check #2.**
@@ -491,14 +491,22 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 
 ## 12. To Verify Before Building
 
-- [ ] SLH-DSA verifier deploys on Hedera testnet and verifies within gas limits; jumbo transactions carry the 7.9 KB signature through the JSON-RPC relay.
-- [ ] `@noble/post-quantum` (or `slhts`) signatures pass the Solidity verifier byte for byte; measure signing time.
+- [x] SLH-DSA verifier deploys on Hedera testnet and verifies within gas limits; jumbo transactions carry the 7.9 KB signature through the JSON-RPC relay.
+  - **Not in one transaction.** Hedera caps the SHA-256 precompile work per transaction at ~4,000 64-byte blocks (64-byte inputs: 1,999 calls pass, 2,000 fail; 646-byte inputs: ~369). It counts work, not gas (HIP-1249 ops metering), and shows up as `INSUFFICIENT_GAS`. One check is 2,025 calls / 4,116 blocks for our test vector, up to ~7,900 for an unlucky message. Plain EVM work is fine: 12.8M gas of `keccak256` passes.
+  - **Fix: `SlhDsaStepVerifier`**, the check split by hypertree layer (checkpoint 2b). Live on testnet at `0xE61137F388DB84725338cD4376849893C1868cfE` (`0.0.11729964`): a valid signature ended `Verified` in 2 transactions (671,604 + 631,541 gas, ~2.27 HBAR at 1,740 gwei); a tampered one ended `Rejected`. Each step's input (up to ~5.9 KB) went through the relay with no trouble.
+  - Details: `documents/checkpoints/checkpoint-2-guide.md` §9–§11.
+- [x] `@noble/post-quantum` (or `slhts`) signatures pass the Solidity verifier byte for byte; measure signing time.
+  - **Yes, both ways.** noble 0.7.1 accepts all 4 Rust-made vectors; noble-made signatures (3 fixtures: text, 32-byte hash, empty message) pass both the one-transaction verifier and `SlhDsaStepVerifier` with the JS-chosen split (`SlhDsaStepVerifierNoble.t.sol`).
+  - The JS port in `stepPlan.ts` counts exactly the Solidity numbers for vector 0: 4,116 blocks in total, 1,870 + 2,246 for a 3 + 4 split.
+  - **Timing (Apple M4, Node 24, 40 signatures):** keygen 231 ms, sign **~1.7 s** median (max 3.2 s), verify 2 ms, plan 4 ms. All 40 checks fit in **2 steps** under 3,000 blocks; heaviest step 2,948, heaviest whole check 4,716.
 - [x] OpenZeppelin `P256`/`WebAuthn` verify correctly on Hedera testnet; real gas cost.
   - **No P-256 precompile on Hedera:** a valid signature sent to `0x…0100` returns `0x` on Hedera testnet and `1` on Sepolia (same input). The SHA-256 precompile works.
   - **The Solidity fallback works:** `P256.verifySolidity` in a constructor, `eth_estimateGas` on Hedera testnet: 502,495 gas vs 72,863 for an empty contract. After ~39k for the larger initcode, that's **~390k gas per check**. Not yet measured: a full `WebAuthn.verify` (adds SHA-256 and clientDataJSON parsing; small).
   - **Hedera rejects the `clz` opcode** (`CONTRACT_EXECUTION_EXCEPTION`). The compiler only emits it when targeting Osaka, so `evm_version = "cancun"` keeps it out. Retested 2026-12-04: OpenZeppelin 5.5.0–5.7.0 never use the `clz` opcode in their source (`Math.clz` is plain Solidity), and all of 5.7.0 compiles for Cancun. The earlier note that 5.7 won't compile for Cancun was wrong.
   - Use OZ **v5.6.1** (5.4.0 has no `WebAuthn`; it first appears in 5.5.0), `evm_version = "cancun"`, `via_ir = true` (P256 hits "stack too deep" without it).
-- [ ] Is ERC-8004 deployed on Hedera testnet, or do we deploy our own?
+- [x] Is ERC-8004 deployed on Hedera testnet, or do we deploy our own?
+  - **Deployed, use it.** The official testnet addresses have the same proxy on Hedera testnet: `IdentityRegistry` `0x8004A818BFB912233c491871b3d84c89A494BD9e` (`AgentIdentity`/`AGENT`, `getVersion()` = 2.0.0) and `ReputationRegistry` `0x8004B663056A597Dffe9eCcC1965A193B7388713`. Same owner (`0x5472…2603`) and same implementation (`0x7274…9c02`) as on Sepolia; in use (`register()` calls on 2026-12-04). Not listed in the erc-8004-contracts README (commit `b9e466c`).
+  - **`register()` makes the caller the owner and the `agentWallet`, and a transfer clears `agentWallet`.** So each `AgentAccount` registers itself, from its constructor (no code yet, so `_safeMint` needs no `onERC721Received`). Checked again at checkpoint 7.
 - [x] Testnet USDC token ID on Hedera, and HTS association from a contract account.
   - Testnet USDC is `0.0.429274` (EVM `0x0000000000000000000000000000000000068cda`); mainnet is `0.0.456858`. Source: Circle's USDC contract-addresses page.
   - Contracts associate themselves via the HTS precompile (`associateToken(address(this), usdc)` at `0x167`, HIP-206) or HIP-719 `IHRC719(usdc).associate()`, in the constructor. Auto-association slots need SDK `ContractCreateTransaction`, so we don't use them (we deploy with Foundry).
@@ -509,8 +517,13 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
   - Roles (`PermissionedResolverLib`): `ROLE_SET_ADDRESS` bit 0, `ROLE_SET_TEXT` 4, `ROLE_SET_CONTENTHASH` 8, `ROLE_SET_ABI` 12, `ROLE_SET_INTERFACE` 16, `ROLE_SET_NAME` 20, `ROLE_SET_DATA` 24, `ROLE_LINK` 28, `ROLE_CAN_NAME` 120, `ROLE_UPGRADE` 124; each `_ADMIN` is the same bit `<< 128`.
   - Per-key resource = `keccak256(key)` for text/data, `keccak256(abi.encodePacked(coinType))` for addresses. The name is **not** part of the check, which is why each operator gets its own resolver (§6.3). Contenthash, name and link only take root roles.
   - Source: `ensdomains/contracts-v2@07e55a0`, `contracts/src/resolver/PermissionedResolver.sol` and `libraries/PermissionedResolverLib.sol`.
-- [ ] viem resolves `addr` with coinType 2147483944 end to end.
-- [ ] ENSIP-25/26/28/31 record keys unchanged (all drafts).
+- [~] viem resolves `addr` with coinType 2147483944 end to end.
+  - viem 2.58.10's built-in Sepolia Universal Resolver `0xeeee…eeee` is ENSv2's `UpgradableUniversalResolverProxy` (implementation `0x6d80…e6F1`, the `ManagedUniversalResolverProxy`), so no custom address is needed. `toCoinType(296)` = 2147483944. `agents/src/ens/hederaAddress.ts` looks up `queue.eth` cleanly: no resolver yet, so `null`.
+  - **The end-to-end part waits for our resolver** (checkpoint 9). It becomes part of checkpoint 10's stop: `node src/ens/checkResolve.ts alice.queue.eth` must print the `AgentAccount` address.
+- [x] ENSIP-25/26/28/31 record keys unchanged (all drafts).
+  - Checked against `ensdomains/ensips` at `7f1a35f` (2026-12-03). All four are still drafts. ENSIP-25 text is unchanged from `documents/partners/ensip-25.md`.
+  - **What our design had to fix:** ENSIP-25's key carries the registry as an ERC-7930 address and the agent id: `agent-registration[<registry>][<agentId>]`. ENSIP-28 and ENSIP-31 are **ENSIP-24 data records** (bytes, `setData`), not text records. The resolver role `ROLE_SET_DATA` (bit 24) covers them. ENSIP-28 checks contract accounts with ERC-1271, so `AgentAccount` needs `isValidSignature`. ENSIP-26 (`agent-context`, `agent-endpoint[mcp|a2a|web]`) is as we had it.
+  - §6.4 is updated with the exact keys and values.
 
 ---
 
