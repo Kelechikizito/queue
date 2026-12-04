@@ -17,3 +17,6 @@ contract/broadcast/**/dry-run/
 
 # OS / editor
 .DS_Store
+
+# Agent and relayer keys made by agents/src/keys.ts (testnet only)
+agents/.keys/
