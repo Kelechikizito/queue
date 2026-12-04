@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "@bloxchain/contracts": "^2.0.0"
+  }
+}

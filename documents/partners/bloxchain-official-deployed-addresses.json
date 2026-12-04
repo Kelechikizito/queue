@@ -1,0 +1,61 @@
+{
+  "_format": "bloxchain-official-addresses/2",
+  "description": "Official Bloxchain deployments. The CreateX catalog addresses are identical on every supported network (same deployer, salt byte21=0x00, bytecodeHash none). Networks list which chains carry that catalog; they do not repeat the addresses. This file ships with @bloxchain/contracts and is mirrored in public documentation. It is NOT deployed-addresses.json (git-ignored deploy-script output for any chain, including lab).",
+  "source": "https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/official-deployed-addresses.json (pasted copy, updated 2026-12-02)",
+  "updated": "2026-12-02",
+  "createx": {
+    "address": "0xba5ed099633d3b313e4d5f7bdc1305d3c28ba5ed",
+    "runtimeCodeHash": "0xbd8a7ea8cfca7b4e5f5041d7d4b17bc317c5ce42cfbc42066a00cf26b43eb53f"
+  },
+  "catalog": {
+    "id": "createx-v1.1.0",
+    "deployer": "0xa8088ad31bcd1459d12ae6355119d3f4bf37d751",
+    "notes": "Official Platform mint is BasicFactory → BasicAccount. Engine VERSION 1.1.0. Same addresses on every network below.",
+    "contracts": {
+      "EngineBlox": { "address": "0x3500b5a7b73d691b32cec7bb7346dc16e78808a3", "kind": "library", "linkTime": true },
+      "SecureOwnableDefinitions": { "address": "0x45daf8a1ad56f9d6095df38e562dddcdbc2652e7", "kind": "definition-library", "linkTime": true },
+      "RuntimeRBACDefinitions": { "address": "0xebf95ea80e5a5576f49b1458babbe5694e01c895", "kind": "definition-library", "linkTime": true },
+      "GuardControllerDefinitions": { "address": "0xc3978841885f8c6f7b408b7264c63842d66d0b2c", "kind": "definition-library", "linkTime": true },
+      "BasicAccount": { "address": "0xcd82b509a099b69e612ebc8c20bbe9f900b17402", "kind": "template", "initializersDisabled": true },
+      "BasicFactory": {
+        "address": "0xd0b7fb73518a6f02a06213c909ecb9f410c48da8",
+        "kind": "factory",
+        "cloneTarget": "BasicAccount",
+        "gas": { "cloneBloxObserved": 16269478, "sendWithGasLimit": 16777216, "maxTxGas": 16777216, "notes": "EIP-7825 cap default (2^24). Networks with overrides below." }
+      }
+    }
+  },
+  "networks": {
+    "sepolia":          { "chainId": 11155111, "explorer": "https://sepolia.etherscan.io", "gas": { "BasicFactory": { "cloneBloxObserved": 76742295, "sendWithGasLimit": 100000000, "maxTxGas": 100000000, "notes": "Glamsterdam Sepolia raised tx gas; mint ~76.7M." } } },
+    "base-sepolia":     { "chainId": 84532, "explorer": "https://sepolia.basescan.org" },
+    "optimism-sepolia": { "chainId": 11155420, "explorer": "https://sepolia-optimism.etherscan.io" },
+    "arbitrum-sepolia": { "chainId": 421614, "explorer": "https://sepolia.arbiscan.io", "gas": { "BasicFactory": { "cloneBloxObserved": 16704615, "sendWithGasLimit": 25000000, "maxTxGas": 25000000 } } },
+    "arc-testnet":      { "chainId": 5042002, "explorer": "https://testnet.arcscan.app", "notes": "Native gas is USDC." },
+    "robinhood-testnet":{ "chainId": 46630, "explorer": "https://explorer.testnet.chain.robinhood.com", "gas": { "BasicFactory": { "cloneBloxObserved": 16281690, "sendWithGasLimit": 30000000, "maxTxGas": 30000000 } } },
+    "mainnet":          { "chainId": 1, "explorer": "https://etherscan.io" },
+    "base":             { "chainId": 8453, "explorer": "https://basescan.org" },
+    "arbitrum":         { "chainId": 42161, "explorer": "https://arbiscan.io", "gas": { "BasicFactory": { "cloneBloxObserved": 16156346, "sendWithGasLimit": 25000000, "maxTxGas": 25000000 } } },
+    "optimism":         { "chainId": 10, "explorer": "https://optimistic.etherscan.io" },
+    "polygon":          { "chainId": 137, "explorer": "https://polygonscan.com", "gas": { "BasicFactory": { "cloneBloxObserved": 17882201, "sendWithGasLimit": 20000000, "maxTxGas": 20000000 } } },
+    "bsc":              { "chainId": 56, "explorer": "https://bscscan.com" },
+    "avalanche":        { "chainId": 43114, "explorer": "https://snowtrace.io", "gas": { "BasicFactory": { "cloneBloxObserved": 16156001, "sendWithGasLimit": 20000000, "maxTxGas": 20000000 } } },
+    "arc":              { "chainId": 5042, "explorer": "https://mainnet.arcscan.app", "notes": "Native gas is USDC." },
+    "robinhood":        { "chainId": 4663, "explorer": "https://explorer.chain.robinhood.com" },
+    "monad":            { "chainId": 143, "explorer": "https://monadscan.com", "notes": "Native gas MON. Mainnet only.", "gas": { "BasicFactory": { "cloneBloxObserved": null, "sendWithGasLimit": 25000000, "maxTxGas": 25000000 } } }
+  },
+  "archivedCatalogs": {
+    "createx-v1": {
+      "status": "archived",
+      "archivedAt": "2026-12-01",
+      "warning": "DO NOT USE — superseded by createx-v1.1.0. Bounty requires current official addresses.",
+      "contracts": {
+        "EngineBlox": "0xb1fde79830ee7f748022922d07b3f19042ee6526",
+        "SecureOwnableDefinitions": "0xeb6ca70bb64d1f87bb708460868c9b19f6987ed6",
+        "RuntimeRBACDefinitions": "0x55ff61c065025e4a521532f1366981805230f988",
+        "GuardControllerDefinitions": "0x8e8f6c8a11161214fdf04c702981bcd8b78f2fe0",
+        "BasicAccount": "0x234c0a76399456832a74fb29de3c78d13c22e182",
+        "BasicFactory": "0x6b6e4fb86ab52728d983d1a316ad9d8b48513215"
+      }
+    }
+  }
+}
