@@ -197,10 +197,30 @@ forge fmt --check
 
 ## 10. Verified at the stop
 
-- [ ] `forge test` passes, including the real-signature test.
-- [ ] A reused nonce, a different chain id, and any changed target, value or data are all rejected.
-- [ ] An `execute` signature can't be used as an ERC-1271 signature, and the other way round.
-- [ ] A failed call leaves the nonce unchanged.
-- [ ] `messageOf` in Solidity and the JS message builder give the same bytes.
+- [x] `forge test` passes: 59 tests (24 `AgentAccountTest`, 4 `AgentAccountNobleTest`, and the 31 from checkpoints 2–3).
+- [x] A reused nonce, a different chain id, another account with the same key, and any changed target, value or data
+      are all rejected.
+- [x] An `execute` signature can't be used as an ERC-1271 signature, and the other way round.
+- [x] A failed call leaves the nonce unchanged, and a signed call can't call back into the account (`nonReentrant`).
+- [x] `messageOf` in Solidity and `executeMessage` in JS give the same bytes, and two real noble signatures run
+      through the real step verifier (4 + 3 layers) and execute: 1 HBAR sent, then a contract call.
 
 Deploying to Hedera and moving real USDC is checkpoint 6.
+
+## 11. What was built
+
+| File | What |
+|---|---|
+| `contract/src/AgentAccount.sol` | the wallet (§7). Uses OZ `ReentrancyGuard` and `IERC1271` |
+| `contract/test/AgentAccount.t.sol` | 24 unit tests with a mock verifier and a mock HTS at `0x167` |
+| `contract/test/AgentAccountNoble.t.sol` | 4 tests with real signatures and the real step verifier |
+| `contract/test/utils/AccountMocks.sol` | `MockStepVerifier`, `MockHts`, `Recorder`, `Reenterer` |
+| `contract/test/fixtures/noble-account.json` | two signed calls for the fixed account `0x…0a6e17` on chain 31337 |
+| `agents/src/account/message.ts` (+ test) | `executeMessage(call)`, `CTX_EXECUTE`, `CTX_ERC1271`: what the agent signs |
+| `agents/src/account/writeAccountFixture.ts` | regenerates the fixture |
+
+**Two notes from writing it.**
+- The raw `target.call` is used on purpose, not OZ `Address.functionCallWithValue`: that helper reverts when the
+  target has no code and returns nothing, which would block plain HBAR transfers to ordinary accounts.
+- Whether HTS lets a contract associate itself **from its constructor** on Hedera is checked live at checkpoint 6.
+  If not, association moves to a separate signed `execute` call to `0x167`.

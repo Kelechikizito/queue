@@ -40,7 +40,7 @@ Rules:
 - [x] 2b — Check a signature in steps (Hedera's SHA-256 cap)
 - [x] 3 — The JavaScript signer matches the contract
 - [x] 4 — Quick checks (ERC-8004, viem coinType, ENSIP keys)
-- [ ] 5 — `AgentAccount` part 1
+- [x] 5 — `AgentAccount` part 1
 - [ ] 6 — First real money move
 - [ ] 7 — `AgentFactory` + `BondManager` (bond part)
 - [ ] 8 — `QueueDirectory` (an ERC-721T agent registry)
