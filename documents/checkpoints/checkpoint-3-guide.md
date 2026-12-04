@@ -23,7 +23,7 @@ Solidity verifier agree is to sign in one and verify in the other, in **both** d
 | `src/pq/writeFixtures.ts` | Writes 3 noble signatures and their plans to `contract/test/fixtures/noble-slhdsa.json`. Seeded, so running it again gives the same file. |
 | `src/pq/bench.ts` | Times keygen, sign, verify and plan. Counts 2-step vs 3-step checks. |
 
-Plus `contract/test/crypto/SlhDsaStepVerifierNoble.t.sol`, the Foundry side of the check, and
+Plus `contract/test/integration/SlhDsaStepVerifierNobleTest.t.sol` (moved at checkpoint 7), the Foundry side of the check, and
 `fs_permissions` in `foundry.toml` so tests can read `test/fixtures`.
 
 Commands, from `agents/`: `npm test`, `npm run typecheck`, `npm run fixtures`, `npm run bench`.

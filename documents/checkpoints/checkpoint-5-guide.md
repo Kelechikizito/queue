@@ -160,7 +160,7 @@ errors, short NatSpec.
 - `bytes.concat(I_PK_SEED, I_PK_ROOT)` gives the key back as `bytes` for `isVerified`.
 - Keep the contexts as `bytes` constants so they pass straight into `isVerified`.
 
-## 8. Tests: `contract/test/AgentAccount.t.sol` (written together)
+## 8. Tests: `contract/test/unit/AgentAccountTest.t.sol` (written together)
 
 **Unit tests use a mock verifier** (`test/utils/MockStepVerifier.sol`, Claude writes it): the test marks a message as
 verified, so each test stays fast and checks one rule.
@@ -212,8 +212,8 @@ Deploying to Hedera and moving real USDC is checkpoint 6.
 | File | What |
 |---|---|
 | `contract/src/AgentAccount.sol` | the wallet (§7). Uses OZ `ReentrancyGuard` and `IERC1271` |
-| `contract/test/AgentAccount.t.sol` | 24 unit tests with a mock verifier and a mock HTS at `0x167` |
-| `contract/test/AgentAccountNoble.t.sol` | 4 tests with real signatures and the real step verifier |
+| `contract/test/unit/AgentAccountTest.t.sol` | 24 unit tests with a mock verifier and a mock HTS at `0x167` |
+| `contract/test/integration/AgentAccountNobleTest.t.sol` | 4 tests with real signatures and the real step verifier |
 | `contract/test/utils/AccountMocks.sol` | `MockStepVerifier`, `MockHts`, `Recorder`, `Reenterer` |
 | `contract/test/fixtures/noble-account.json` | two signed calls for the fixed account `0x…0a6e17` on chain 31337 |
 | `agents/src/account/message.ts` (+ test) | `executeMessage(call)`, `CTX_EXECUTE`, `CTX_ERC1271`: what the agent signs |

@@ -48,7 +48,7 @@ that project we take: their wallet runs on a test network with a new kind of tra
 
 - `contract/src/crypto/SlhDsaSha2_128s.sol`: the verifier. **Copied unchanged**, with a source note added at the top.
   `SlhDsaSha2_128s` is a library; `SlhDsaVerifier` is a small contract that wraps it so it can be deployed.
-- `contract/test/crypto/`: their 11 tests and 4 test signatures (`Vectors.sol`), with only the import path changed.
+- `contract/test/crypto/` (moved to `test/unit/crypto/` and `test/utils/Vectors.sol` at checkpoint 7): their 11 tests and 4 test signatures (`Vectors.sol`), with only the import path changed.
 
 The verifier hashes through the **SHA-256 precompile** at address `0x02`. A precompile is a function built into the
 chain itself, not a contract. We already checked that Hedera has this one. It also uses `MCOPY`, an instruction added
