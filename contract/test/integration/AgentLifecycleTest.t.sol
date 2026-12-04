@@ -2,6 +2,7 @@
 pragma solidity 0.8.30;
 
 import {Test} from "forge-std/Test.sol";
+import {VmSafe} from "forge-std/Vm.sol";
 
 import {AgentAccount} from "src/AgentAccount.sol";
 import {AgentFactory} from "src/AgentFactory.sol";
@@ -70,8 +71,12 @@ contract AgentLifecycleTest is Test {
                                  TESTS
     //////////////////////////////////////////////////////////////*/
 
-    function testFixtureIsForThisAccount() public view {
+    /// @dev The fixture is a real signature over a message that names the account's CREATE2 address, which
+    ///      depends on AgentAccount's bytecode. `forge coverage` compiles without the optimizer, so the account
+    ///      lands elsewhere and the signature no longer matches. Skipped under coverage; checked by `forge test`.
+    function testFixtureIsForThisAccount() public {
         // ARRANGE
+        _skipUnderCoverage();
         address expected = factory.accountOf(alice, pk, URI);
 
         // ACT / ASSERT
@@ -89,7 +94,10 @@ contract AgentLifecycleTest is Test {
         );
     }
 
+    /// @dev Skipped under coverage for the same reason as `testFixtureIsForThisAccount`.
     function testOperatorLifecycle() public {
+        _skipUnderCoverage();
+
         // ARRANGE: alice creates her agent
         vm.prank(alice);
         AgentAccount account = factory.create(pk, URI, BOND);
@@ -164,5 +172,13 @@ contract AgentLifecycleTest is Test {
         for (uint256 i; i < length; ++i) {
             out[i] = data[from + i];
         }
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                                HELPERS
+    //////////////////////////////////////////////////////////////*/
+
+    function _skipUnderCoverage() internal {
+        vm.skip(vm.isContext(VmSafe.ForgeContext.Coverage));
     }
 }
