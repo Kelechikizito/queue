@@ -315,7 +315,7 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 | `ChannelEscrow.sol` | `open(serviceNode, payee, amount)`: buyer deposits USDC; refuses services not listed in `QueueDirectory`. `close(channelId, voucher, slhSig)`: provider redeems the **latest** cumulative voucher, one SLH-DSA verification, pays payee minus the protocol fee. `timeout(channelId)`: buyer reclaims after expiry if the provider never closes. Associates USDC (`0.0.429274` on testnet) in its constructor through the HTS precompile. |
 | `BondManager.sol` | Holds operator bonds. `slash(operator, evidence)` callable by the spot-checker role when a receipt's output hash mismatches a re-run. Slashed funds go partly to the harmed buyer, partly to the treasury. |
 | `QueueDirectory.sol` | Hedera-side mirror of live services: `serviceNode → (operator, AgentAccount, listed)`. Written only by the Namer. Read by `ChannelEscrow` and the frontend. |
-| `P256` / `WebAuthn` (OpenZeppelin) | Passkey signature verification. Hedera has **no P-256 precompile** (RIP-7212 `0x100` is not in its precompile list), so the libraries fall back to Solidity (measured ~390k gas per P-256 check on Hedera testnet; WebAuthn adds a little on top). Only exceptions need it. Pin OpenZeppelin **v5.4.0**: later versions use the `clz` opcode, which Hedera rejects. |
+| `P256` / `WebAuthn` (OpenZeppelin) | Passkey signature verification. Hedera has **no P-256 precompile** (RIP-7212 `0x100` is not in its precompile list), so the libraries fall back to Solidity (measured ~390k gas per P-256 check on Hedera testnet; WebAuthn adds a little on top). Only exceptions need it. Pin OpenZeppelin **v5.6.1** (`WebAuthn` first appears in 5.5.0) and compile for Cancun, so the compiler never emits the `clz` opcode Hedera rejects. |
 
 ### 6.3 Smart contracts and names: Sepolia (ENSv2)
 
@@ -478,7 +478,7 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 | Frontend | Next.js, wagmi/viem (≥ 2.35), WebAuthn | ENSv2 resolution through the Universal Resolver; native passkeys in the browser |
 | Naming | ENSv2 on Sepolia: `queue.eth`, VerifiableFactory registries, PermissionedResolver, EAC | Hierarchical registries and role-based record permissions are the operator → service structure |
 | Agent standards | ENSIP-25/26/28/31, ERC-8004 | Discovery, registry link, signed accounts and payment preferences, as the ENS bounty asks |
-| Contracts | Solidity, Foundry; Hedera testnet (296) and Sepolia; `evm_version = "cancun"` for Hedera, OpenZeppelin v5.4.0 | One toolchain for both chains. Hedera lacks Osaka opcodes (`clz`) and the P-256 precompile, so don't compile for Osaka |
+| Contracts | Solidity, Foundry; Hedera testnet (296) and Sepolia; `evm_version = "cancun"` for Hedera, OpenZeppelin v5.6.1 | One toolchain for both chains. Hedera lacks Osaka opcodes (`clz`) and the P-256 precompile, so don't compile for Osaka |
 | Post-quantum crypto | SLH-DSA-SHA2-128s (FIPS 205): Solidity verifier from Quantum Smart Wallet, WASM signer | Hash-based; verifiable on any EVM with only SHA-256 |
 | Passkeys | OpenZeppelin `P256` + `WebAuthn` | No P-256 precompile on Hedera; Solidity fallback works |
 | Payments | x402 + `ChannelEscrow`, USDC (HTS) / HBAR | Agent-native per-call payments; ~3s finality, low fees |
@@ -496,7 +496,8 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 - [x] OpenZeppelin `P256`/`WebAuthn` verify correctly on Hedera testnet; real gas cost.
   - **No P-256 precompile on Hedera:** a valid signature sent to `0x…0100` returns `0x` on Hedera testnet and `1` on Sepolia (same input). The SHA-256 precompile works.
   - **The Solidity fallback works:** `P256.verifySolidity` in a constructor, `eth_estimateGas` on Hedera testnet: 502,495 gas vs 72,863 for an empty contract. After ~39k for the larger initcode, that's **~390k gas per check**. Not yet measured: a full `WebAuthn.verify` (adds SHA-256 and clientDataJSON parsing; small).
-  - **Hedera rejects `clz`** (`CONTRACT_EXECUTION_EXCEPTION`), which newer OpenZeppelin uses (v5.7 confirmed; won't compile for Cancun. v5.4.0 has no `clz`; v5.5–5.6 not checked). Use OZ v5.4.0, `evm_version = "cancun"`, `via_ir = true` (P256 hits "stack too deep" without it).
+  - **Hedera rejects the `clz` opcode** (`CONTRACT_EXECUTION_EXCEPTION`). The compiler only emits it when targeting Osaka, so `evm_version = "cancun"` keeps it out. Retested 2026-12-04: OpenZeppelin 5.5.0–5.7.0 never use the `clz` opcode in their source (`Math.clz` is plain Solidity), and all of 5.7.0 compiles for Cancun. The earlier note that 5.7 won't compile for Cancun was wrong.
+  - Use OZ **v5.6.1** (5.4.0 has no `WebAuthn`; it first appears in 5.5.0), `evm_version = "cancun"`, `via_ir = true` (P256 hits "stack too deep" without it).
 - [ ] Is ERC-8004 deployed on Hedera testnet, or do we deploy our own?
 - [x] Testnet USDC token ID on Hedera, and HTS association from a contract account.
   - Testnet USDC is `0.0.429274` (EVM `0x0000000000000000000000000000000000068cda`); mainnet is `0.0.456858`. Source: Circle's USDC contract-addresses page.
