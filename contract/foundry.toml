@@ -16,6 +16,22 @@ remappings = [
     "@ens/contracts/=lib/contracts-v2/contracts/lib/ens-contracts/contracts/",
 ]
 
+[fuzz]
+runs = 1000
+
+[invariant]
+runs = 256
+depth = 50
+fail_on_revert = true   # the handler only makes calls that must succeed
+
+# `forge test --profile deep` for a longer run before a deploy
+[profile.deep.fuzz]
+runs = 10000
+
+[profile.deep.invariant]
+runs = 1000
+depth = 100
+
 [rpc_endpoints]
 sepolia = "${SEPOLIA_RPC_URL}"
 hedera_testnet = "https://testnet.hashio.io/api"
