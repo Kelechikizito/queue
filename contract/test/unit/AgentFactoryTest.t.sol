@@ -3,6 +3,7 @@ pragma solidity 0.8.30;
 
 import {Test} from "forge-std/Test.sol";
 import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 import {AgentAccount} from "src/AgentAccount.sol";
 import {AgentFactory} from "src/AgentFactory.sol";
@@ -193,6 +194,12 @@ contract AgentFactoryTest is Test {
         assertEq(bonds.I_FACTORY(), address(factory), "bond manager not tied to the factory");
         assertEq(address(bonds.I_TOKEN()), address(usdc), "wrong bond token");
         assertEq(bonds.I_MIN_BOND(), MIN_BOND, "wrong minimum");
+    }
+
+    function testBondManagerRejectsZeroToken() public {
+        // ACT / ASSERT
+        vm.expectRevert(BondManager.BondManager__ZeroAddress.selector);
+        new BondManager(IERC20(address(0)), MIN_BOND);
     }
 
     function testOnlyFactoryCanPostBonds() public {

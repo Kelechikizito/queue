@@ -91,8 +91,9 @@ contract AgentAccount is IERC1271, ReentrancyGuard {
         if (pk.length != PK_BYTES) revert AgentAccount__BadKeyLength();
 
         I_VERIFIER = verifier;
-        I_PK_SEED = bytes16(_word(pk, 0));
-        I_PK_ROOT = bytes16(_word(pk, 16));
+        bytes32 key = abi.decode(pk, (bytes32));
+        I_PK_SEED = bytes16(key);
+        I_PK_ROOT = bytes16(key << 128);
         I_IDENTITY_REGISTRY = identityRegistry;
 
         if (usdc != address(0)) HederaTokens.associate(usdc);
@@ -154,16 +155,5 @@ contract AgentAccount is IERC1271, ReentrancyGuard {
 
     function publicKey() public view returns (bytes memory) {
         return abi.encodePacked(I_PK_SEED, I_PK_ROOT);
-    }
-
-    /*//////////////////////////////////////////////////////////////
-                           INTERNAL FUNCTIONS
-    //////////////////////////////////////////////////////////////*/
-
-    /// @dev 32 bytes of `data` starting at `offset`.
-    function _word(bytes memory data, uint256 offset) private pure returns (bytes32 word) {
-        assembly {
-            word := mload(add(add(data, 0x20), offset))
-        }
     }
 }
