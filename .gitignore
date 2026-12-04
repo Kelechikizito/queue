@@ -1,1 +1,22 @@
 node_modules/
+
+# Secrets — every .env variant anywhere, except checked-in templates
+.env
+.env.*
+!.env.example
+script/.queue-eth-secret
+
+# Foundry build output
+contract/out/
+contract/cache/
+contract/docs/
+
+# Foundry dependencies (installed with `forge install`, not committed)
+contract/lib/
+
+# Foundry broadcasts: keep real deployments, drop local-chain and dry runs
+contract/broadcast/*/31337/
+contract/broadcast/**/dry-run/
+
+# OS / editor
+.DS_Store
