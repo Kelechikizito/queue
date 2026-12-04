@@ -1,0 +1,358 @@
+# Queue: guided build, start to finish
+
+Companion to [ARCHITECTURE.md](../ARCHITECTURE.md). That document says what Queue is. This one says what gets
+built, in what order, and who writes each piece.
+
+**We write the contracts together, and Claude then reviews them for mistakes.** Claude explains each piece before we
+write it. Claude writes the parts that teach nothing new: scripts, the Namer, the relayer, the agents' glue code and the
+frontend. You run every deploy with your own keystore, in your own terminal.
+
+No dates. We build the best product as fast as we can, one checkpoint at a time, and **stop after every checkpoint**.
+
+---
+
+## How a checkpoint works
+
+Every checkpoint has five parts:
+
+- **Goal:** what exists at the end, and why it matters.
+- **Understand first:** the idea to get before writing any code.
+- **Write:** what we write, and who writes it.
+- **Check:** the command or test that proves it works.
+- **Verified at the stop:** what we look at together before moving on.
+
+Every checkpoint gets its own guide, `documents/checkpoints/checkpoint-N-guide.md`, written when we reach it.
+
+Rules:
+
+- Contracts come with Foundry tests. `forge build` and `forge test` pass before the stop.
+- Plain words. NatSpec is short, one line where possible.
+- Testnet only: Hedera testnet (chain 296) and Sepolia.
+- Commit only when you say so, one commit per change.
+- Every deployed address and tx link goes into `documents/deployments.md`.
+
+---
+
+## Progress
+
+- [x] 1 — Contract project ready
+- [ ] 2 — Quantum-safe signature check on Hedera
+- [ ] 3 — The JavaScript signer matches the contract
+- [ ] 4 — Quick checks (ERC-8004, viem coinType, ENSIP keys)
+- [ ] 5 — `AgentAccount` part 1
+- [ ] 6 — First real money move
+- [ ] 7 — `AgentFactory` + `BondManager` (bond part)
+- [ ] 8 — `QueueDirectory`
+- [ ] 9 — `QueueRegistrar` on Sepolia
+- [ ] 10 — The Namer
+- [ ] 11 — `ChannelEscrow`
+- [ ] 12 — The provider server
+- [ ] 13 — The buyer client (full paid loop)
+- [ ] 14 — Bob subcontracts, outside agents can pay
+- [ ] 15 — Policy and pending actions
+- [ ] 16 — Passkey approve and freeze
+- [ ] 17 — Spot checks, slashing, removing a name
+- [ ] 18 — App: directory
+- [ ] 19 — App: operator dashboard and guardian page
+- [ ] 20 — App: demo console and hosted deploy
+- [ ] 21 — Contract audit
+- [ ] 22 — Fresh final deploy
+- [ ] 23 — README and feedback files
+- [ ] 24 — Video and submit
+
+---
+
+## Starting state
+
+Checked in the repo when this plan was written (2026-12-04):
+
+- `queue.eth` is registered on Sepolia ENSv2 to `0xDBC2…d90F`, and expires 2027-12-04. Its subregistry and resolver
+  are not set yet.
+- `contract/foundry.toml` already has `evm_version = "cancun"`, `via_ir = true`, solc 0.8.30, and the `sepolia` and
+  `hedera_testnet` RPCs.
+- `contract/lib/` holds `forge-std` and OpenZeppelin **5.4.0**. `ensdomains/contracts-v2` is not installed yet.
+- `contract/lib/` is in `.gitignore`, and there are no git submodules, so a fresh clone can't build. Checkpoint 1 fixes
+  this.
+- `contract/src`, `test` and `script` hold only the Foundry `Counter` template.
+- `frontend/` is the stock Next.js app.
+- 5 of the 9 items in ARCHITECTURE §12 are already checked: no P-256 precompile on Hedera (the Solidity fallback costs
+  ~390k gas), USDC is `0.0.429274`, we wrap x402 ourselves, and the ENSv2 factory and resolver addresses and roles are
+  known.
+
+---
+
+## Decisions taken
+
+| Question | Decision |
+|---|---|
+| Who writes contracts | Together, then Claude reviews |
+| Who writes everything else | Claude; you run deploys |
+| Team | Solo |
+| Schedule | No dates; stages instead of days |
+| Payment path | Post-quantum voucher channels first. The capped ECDSA session key is only a fallback if checkpoints 11–13 are blocked |
+| Inference | Local open model through Ollama, temperature 0, fixed seed, so spot checks can repeat the output |
+| Outside revenue | Starts at checkpoint 14, early, so other teams have time to find and pay us |
+| Pending actions | Decided at checkpoint 15 (recommended: stored in the contract) |
+
+---
+
+## Architecture sketch
+
+```
+Sepolia (WHO)                               Hedera testnet (MONEY + PROOF)
+queue.eth                                   AgentFactory ──▶ AgentAccount (PQ wallet)
+  └─ QueueRegistrar                                         └─ SlhDsaVerifier
+       └─ alice.queue.eth  (own registry      ChannelEscrow  (open / close / timeout)
+            + own resolver)                   BondManager    (bond, slash)
+            └─ llama-70b.alice.queue.eth      QueueDirectory (live services)
+                 endpoint · price · PQ key    HCS            (receipt log)
+
+        ▲ Namer writes names and the directory ▲
+Buyer agent ── look up name ── open channel ── vouchers over x402 ──▶ Provider
+Provider ── answer + signed receipt ──▶ Buyer;  receipt hash ──▶ HCS;  close ──▶ ChannelEscrow
+```
+
+---
+
+# Stage 0 — Set up, and prove the risky parts
+
+If the quantum-safe signature doesn't work on Hedera, the whole wallet design changes. So we test it before
+writing anything that depends on it.
+
+## Checkpoint 1 — Contract project ready
+
+**Goal.** A clean `forge build` that anyone can reproduce from a fresh clone.
+
+**Understand first.** `forge install` normally adds each library as a git submodule, which records the exact version.
+Here `lib/` is ignored and there are no submodules, so nothing records which version of each library we use. Hedera
+rejects the `clz` instruction, which the compiler only produces when targeting Osaka, so we compile for Cancun.
+
+**Write (Claude, with your yes).** Delete the `Counter` template files. Stop ignoring `contract/lib/`, and install
+`forge-std`, OpenZeppelin `v5.6.1` (the first versions with `WebAuthn` are 5.5+) and `ensdomains/contracts-v2` at `07e55a0` as pinned submodules. Add the remappings.
+
+**Check.** `forge build` is clean.
+
+**Verified at the stop.** `git submodule status` shows OpenZeppelin at v5.6.1 and contracts-v2 at `07e55a0`.
+
+## Checkpoint 2 — Quantum-safe signature check on Hedera
+
+**Goal.** Know whether SLH-DSA works on Hedera before we build the wallet on it.
+
+**Understand first.** What SLH-DSA is (a signature built only from hashes, so a quantum computer can't break it). Why
+the signature is 7,856 bytes. Why that is bigger than Hedera's normal 6 KB transaction limit, and how jumbo transactions
+(HIP-1086) raise the limit.
+
+**Write.** Bring in `SlhDsaSha2_128s.sol` from Quantum Smart Wallet (MIT, credited in the README). Claude writes the
+deploy script and a script that sends a real signature.
+
+**Check.** It deploys to Hedera testnet, and a real signature is accepted through the JSON-RPC relay.
+
+**Verified at the stop.** The real gas cost is written in ARCHITECTURE §12. **Go/no-go:** if it fails, we change the
+wallet design before going further.
+
+## Checkpoint 3 — The JavaScript signer matches the contract
+
+**Goal.** Our agents can make signatures that the contract accepts.
+
+**Understand first.** Two libraries can follow the same standard and still put the bytes in a different order. Only a
+real test shows whether they match.
+
+**Write (Claude).** A script that signs with `@noble/post-quantum` and checks the signature against the contract. If
+it fails, try `slhts`.
+
+**Check.** The contract accepts the signature, and signing time is measured.
+
+**Verified at the stop.** The signer is chosen, and the signing time is recorded. That time decides how many calls one
+voucher covers.
+
+## Checkpoint 4 — Quick checks
+
+**Goal.** Close the last open items in ARCHITECTURE §12.
+
+**Write (Claude).** Answers, with sources, to three questions: Is ERC-8004 already deployed on Hedera testnet, or do we
+deploy our own? Does viem look up an `addr` with coinType `2147483944` from start to finish? Are the ENSIP-25/26/28/31
+record keys still the same?
+
+**Verified at the stop.** Every box in §12 is ticked, with a short note under it.
+
+---
+
+# Stage 1 — The quantum-safe wallet
+
+## Checkpoint 5 — `AgentAccount` part 1
+
+**Goal.** A wallet that only acts when it gets a valid post-quantum signature.
+
+**Understand first.** Every Hedera transaction needs someone with an ordinary key to pay gas. That is the relayer. The
+relayer can carry a call, but only the PQ signature allows it. Replay protection: the signed message includes the
+chain id, the wallet address and a nonce (a counter that goes up by one each time), so the same signature can't be used
+twice or on another chain.
+
+**Write (together).** Store the 32-byte PQ public key and a nonce.
+`execute(target, value, data, nonce, slhSig)` checks the signature over
+`keccak256(chainId, address(this), nonce, target, value, data)`, increases the nonce, then makes the call. Link
+(associate) USDC `0.0.429274` in the constructor through the HTS precompile.
+
+**Check.** `forge test`.
+
+**Verified at the stop.** A reused nonce, a different chain id or one changed byte is rejected.
+
+## Checkpoint 6 — First real money move
+
+**Goal.** Real USDC moves on Hedera testnet, allowed only by a PQ signature.
+
+**Write (Claude).** The relayer script. You deploy and run it.
+
+**Verified at the stop.** A HashScan link to the transfer, recorded in `documents/deployments.md`.
+
+---
+
+# Stage 2 — Operators and names
+
+## Checkpoint 7 — `AgentFactory` + `BondManager` (bond part)
+
+**Goal.** One call creates an operator: a PQ wallet, a bond, and an ERC-8004 entry.
+
+**Write (together).** Deploy `AgentAccount` with CREATE2 (so its address is known in advance), take the bond, register
+in ERC-8004, emit `OperatorCreated`. Slashing comes later, at checkpoint 17.
+
+## Checkpoint 8 — `QueueDirectory`
+
+**Goal.** Hedera knows which services are live, because Hedera contracts can't read Sepolia.
+
+**Write (together).** `serviceNode → (operator, account, listed)`. Only the Namer can write it.
+
+## Checkpoint 9 — `QueueRegistrar` on Sepolia
+
+**Goal.** `queue.eth` hands out operator names, and only through Queue.
+
+**Understand first.** Re-read `documents/research/ens-lessons-from-herit.md`. Record permissions in ENSv2 are set per
+record key, not per name. That is why each operator gets its own resolver.
+
+**Write (together).** `QueueRegistrar`. Each operator gets its own `UserRegistry` and `PermissionedResolver` through
+VerifiableFactory. Claude writes the script that points `queue.eth`'s subregistry and resolver at Queue; you run it.
+
+**Verified at the stop.** A test shows alice can't change bob's prices.
+
+## Checkpoint 10 — The Namer
+
+**Goal.** Names appear by themselves when an operator signs up.
+
+**Write (Claude).** A service that watches `OperatorCreated`, creates `alice.queue.eth` and `llama-70b.alice.queue.eth`,
+writes the records in ARCHITECTURE §6.4, and lists the service in `QueueDirectory`.
+
+**Verified at the stop.** viem looks up both names and gets the Hedera address and the price.
+
+---
+
+# Stage 3 — Paying for inference (the core loop)
+
+## Checkpoint 11 — `ChannelEscrow`
+
+**Goal.** A buyer locks USDC once, then pays many times without gas.
+
+**Understand first.** Each voucher carries the **running total** owed so far, not the price of one call. So the
+provider only needs the newest voucher to get paid. The service's namehash is inside every voucher, which ties each
+payment to the name the buyer looked up.
+
+**Write (together).** `open` (only for listed services), `close` with the latest voucher (one PQ check), `timeout`
+(the buyer gets the money back if the provider never closes), and the protocol fee.
+
+## Checkpoint 12 — The provider server
+
+**Write (Claude).** The x402 402 response offers both `queue-voucher` and Hedera `exact`. The server checks each
+voucher off-chain, runs Ollama, signs a receipt and posts the receipt hash to HCS.
+
+## Checkpoint 13 — The buyer client
+
+**Write (Claude).** It looks up names, opens a channel through the relayer, signs vouchers and checks receipts.
+
+**Verified at the stop.** The full loop on testnet: look up the name → open → 3 paid calls → receipts on HCS → close.
+Two PQ checks show on HashScan.
+
+*Fallback:* only if 11–13 are blocked, use the capped ECDSA session key (ARCHITECTURE §9), so the loop still works.
+
+## Checkpoint 14 — Bob subcontracts, outside agents can pay
+
+**Goal.** Real money from other teams. Hedera's "Most Profitable Agent" bounty only counts revenue from other people's
+agents, and they need time to find us, so this comes early on purpose.
+
+**Write (Claude).** `research.bob.queue.eth` hires alice and keeps the margin. An x402 quickstart and the directory,
+posted in the hackathon Discord with free starter credits (you post).
+
+---
+
+# Stage 4 — Human guardrails
+
+## Checkpoint 15 — Policy and pending actions
+
+**Write (together).** A policy in `AgentAccount`: price per call, daily spend, channel cap. A call outside the policy is
+stored as a pending action that expires after 24h. We decide here whether to store it in the contract or use the
+Hedera Schedule Service.
+
+## Checkpoint 16 — Passkey approve and freeze
+
+**Understand first.** A passkey uses P-256, which a quantum computer could break. So a passkey can only make limits
+stricter, co-sign an action, or freeze the agent. It can never move money alone.
+
+**Write (together).** OpenZeppelin `WebAuthn` checks (~390k gas each). `approve`, `freeze`, and loosening a limit
+(passkey + PQ signature + a waiting period).
+
+---
+
+# Stage 5 — Honesty checks
+
+## Checkpoint 17 — Spot checks, slashing, removing a name
+
+**Write.** Together: `BondManager.slash`. Claude: the spot-checker, which re-runs sampled requests.
+
+**Verified at the stop.** A dishonest third provider (`carol`) is caught, loses its bond, and the Namer removes its
+subname and delists it.
+
+---
+
+# Stage 6 — The app (Claude writes)
+
+Read `frontend/AGENTS.md` and the Next.js docs in `node_modules` first.
+
+## Checkpoint 18 — Directory
+
+Wallet connection, the list of live services with their ENS records, search by capability and price.
+
+## Checkpoint 19 — Operator dashboard and guardian page
+
+Register, publish a service, see earnings from HCS. Passkey sign-up, pending actions, approve, freeze.
+
+## Checkpoint 20 — Demo console and hosted deploy
+
+Run a buyer from the browser and show look up → pay → receipt live. Deploy to Vercel.
+
+---
+
+# Stage 7 — Ship
+
+## Checkpoint 21 — Contract audit
+
+`solidity-auditor` on every contract. We fix the findings together.
+
+## Checkpoint 22 — Fresh final deploy
+
+Redeploy the audited contracts and run the full demo (`ideas.md`, "Demo flow") on testnet. Fill in
+`documents/deployments.md`.
+
+## Checkpoint 23 — README and feedback files
+
+`hackathon-readme` skill. Add `FEEDBACK.md` if we enter Bloxchain.
+
+## Checkpoint 24 — Video and submit
+
+You record. Claude drafts the script and the submission text. You confirm before anything is sent.
+
+---
+
+## If something has to be cut
+
+Cut in this order: demo console → Hedera Schedule Service → spot-check polish (keep one catch) → the waiting period for
+loosening passkey limits.
+
+**Never cut:** the PQ wallet, ENS subnames with live records, the paid loop with HCS receipts, outside revenue.
