@@ -41,7 +41,7 @@ Rules:
 - [x] 3 — The JavaScript signer matches the contract
 - [x] 4 — Quick checks (ERC-8004, viem coinType, ENSIP keys)
 - [x] 5 — `AgentAccount` part 1
-- [ ] 6 — First real money move
+- [x] 6 — First real money move (HBAR; USDC rerun pending the faucet)
 - [ ] 7 — `AgentFactory` + `BondManager` (bond part)
 - [ ] 8 — `QueueDirectory` (an ERC-721T agent registry)
 - [ ] 9 — `QueueRegistrar` on Sepolia
