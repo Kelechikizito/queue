@@ -43,13 +43,13 @@ Rules:
 - [ ] 5 — `AgentAccount` part 1
 - [ ] 6 — First real money move
 - [ ] 7 — `AgentFactory` + `BondManager` (bond part)
-- [ ] 8 — `QueueDirectory`
+- [ ] 8 — `QueueDirectory` (an ERC-721T agent registry)
 - [ ] 9 — `QueueRegistrar` on Sepolia
 - [ ] 10 — The Namer
 - [ ] 11 — `ChannelEscrow`
 - [ ] 12 — The provider server
 - [ ] 13 — The buyer client (full paid loop)
-- [ ] 14 — Bob subcontracts, outside agents can pay
+- [ ] 14 — Bob's swarm subcontracts, outside agents can pay
 - [ ] 15 — Policy and pending actions
 - [ ] 16 — Passkey approve and freeze
 - [ ] 17 — Spot checks, slashing, removing a name
@@ -242,11 +242,21 @@ needs it (checkpoint 4).
 `OperatorCreated`. Each `AgentAccount` registers **itself** in the live ERC-8004 `IdentityRegistry`
 (`0x8004A818…BD9e`) from its constructor, so it owns its entry and is its `agentWallet` (checkpoint 4). Slashing comes later, at checkpoint 17.
 
-## Checkpoint 8 — `QueueDirectory`
+## Checkpoint 8 — `QueueDirectory` (an ERC-721T agent registry)
 
 **Goal.** Hedera knows which services are live, because Hedera contracts can't read Sepolia.
 
-**Write (together).** `serviceNode → (operator, account, listed)`. Only the Namer can write it.
+**Understand first.** ERC-8048 (on-chain metadata for token registries) and its agent profile, nicknamed ERC-721T
+(ARCHITECTURE §6.7). Our directory *is* a small agent registry, so it follows that standard and shows up in tools that
+read 721T, next to ERC-8004.
+
+**Write (together).** An ERC-721 where each live service is a token held by the operator's `AgentAccount`.
+`serviceNode → tokenId`. `metadata(tokenId, key)` / `MetadataSet` / ERC-165 id `0xdf670be1`, with the keys `context`,
+`endpoint[x402]`, `endpoint[ens]` and `address[0x0001000002012800]` (Hedera testnet). The Namer is the
+`tokenMetadataAuthority()`: only it lists, updates and delists (burns). `isListed(serviceNode)` for `ChannelEscrow`.
+
+**Verified at the stop.** Only the Namer can write; delisting burns the token and `isListed` turns false;
+`supportsInterface(0xdf670be1)` is true.
 
 ## Checkpoint 9 — `QueueRegistrar` on Sepolia
 
@@ -258,14 +268,20 @@ record key, not per name. That is why each operator gets its own resolver.
 **Write (together).** `QueueRegistrar`. Each operator gets its own `UserRegistry` and `PermissionedResolver` through
 VerifiableFactory. Claude writes the script that points `queue.eth`'s subregistry and resolver at Queue; you run it.
 
-**Verified at the stop.** A test shows alice can't change bob's prices.
+Then grant roles per record key with **Enhanced Access Control** (`grantSetterRoles`, ARCHITECTURE §6.7): the agent's
+record key may set only `queue.price`, `agent-context` and `agent-endpoint[x402]`; the Namer only `queue.reputation`
+and `agent-registration[…]`.
+
+**Verified at the stop.** Tests show alice can't change bob's prices, and alice's agent key can change her price but
+**not** her `addr` or `payment-preference`.
 
 ## Checkpoint 10 — The Namer
 
 **Goal.** Names appear by themselves when an operator signs up.
 
 **Write (Claude).** A service that watches `OperatorCreated`, creates `alice.queue.eth` and `llama-70b.alice.queue.eth`,
-writes the records in ARCHITECTURE §6.4, and lists the service in `QueueDirectory`.
+writes the records in ARCHITECTURE §6.4 (profile `alias`/`description`/`avatar`, agent records, ENSIP-25 links to both
+ERC-8004 and the `QueueDirectory` token), and lists the service in `QueueDirectory` (mints its 721T token).
 
 **Verified at the stop.** viem looks up both names and gets the Hedera address and the price:
 `cd agents && node src/ens/checkResolve.ts alice.queue.eth` prints the `AgentAccount` (finishes ARCHITECTURE §12's viem
@@ -300,12 +316,15 @@ Two PQ checks show on HashScan.
 
 *Fallback:* only if 11–13 are blocked, use the capped ECDSA session key (ARCHITECTURE §9), so the loop still works.
 
-## Checkpoint 14 — Bob subcontracts, outside agents can pay
+## Checkpoint 14 — Bob's swarm subcontracts, outside agents can pay
 
 **Goal.** Real money from other teams. Hedera's "Most Profitable Agent" bounty only counts revenue from other people's
 agents, and they need time to find us, so this comes early on purpose.
 
-**Write (Claude).** `research.bob.queue.eth` hires alice and keeps the margin. An x402 quickstart and the directory,
+**Write (Claude).** `research.bob.queue.eth` is a **swarm** (ARCHITECTURE §6.7): one paid request in, split across
+member services through Queue channels, receipts checked, one answer out, margin kept. Members are subnames, sharing
+the swarm's payment and guardian records through ENSv2 aliasing (`linkToNode`). The swarm is listed in `QueueDirectory`
+like any service. Bob's agent re-prices itself with demand through its record key (EAC, checkpoint 9). An x402 quickstart and the directory,
 posted in the hackathon Discord with free starter credits (you post).
 
 ---
@@ -380,7 +399,7 @@ You record. Claude drafts the script and the submission text. You confirm before
 
 ## If something has to be cut
 
-Cut in this order: demo console → Hedera Schedule Service → spot-check polish (keep one catch) → the waiting period for
+Cut in this order: swarm aliasing (keep the swarm, set records on each member) → dynamic re-pricing → demo console → Hedera Schedule Service → spot-check polish (keep one catch) → the waiting period for
 loosening passkey limits.
 
 **Never cut:** the PQ wallet, ENS subnames with live records, the paid loop with HCS receipts, outside revenue.

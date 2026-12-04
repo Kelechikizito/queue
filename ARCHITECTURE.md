@@ -314,7 +314,7 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 | `AgentFactory.sol` | Deploys `AgentAccount`s with CREATE2 (each account registers **itself** in the live ERC-8004 `IdentityRegistry` from its constructor, so it is the entry's owner and `agentWallet`), takes the operator's bond into `BondManager`, emits `OperatorCreated` for the Namer. |
 | `ChannelEscrow.sol` | `open(serviceNode, payee, amount)`: buyer deposits USDC; refuses services not listed in `QueueDirectory`. `close(channelId, voucher, slhSig)`: provider redeems the **latest** cumulative voucher, one SLH-DSA verification, pays payee minus the protocol fee. `timeout(channelId)`: buyer reclaims after expiry if the provider never closes. Associates USDC (`0.0.429274` on testnet) in its constructor through the HTS precompile. |
 | `BondManager.sol` | Holds operator bonds. `slash(operator, evidence)` callable by the spot-checker role when a receipt's output hash mismatches a re-run. Slashed funds go partly to the harmed buyer, partly to the treasury. |
-| `QueueDirectory.sol` | Hedera-side mirror of live services: `serviceNode → (operator, AgentAccount, listed)`. Written only by the Namer. Read by `ChannelEscrow` and the frontend. |
+| `QueueDirectory.sol` | Hedera-side mirror of live services, and an **ERC-721T registry** (ERC-8048 agent profile): each listed service is an ERC-721 token held by its operator's `AgentAccount`, with on-chain metadata `context`, `endpoint[x402]`, `endpoint[ens]` (`llama-70b.alice.queue.eth`) and `address[0x0001000002012800]` (the `AgentAccount`). `serviceNode → tokenId`. The Namer is the `tokenMetadataAuthority()`. Delisting burns the token. Read by `ChannelEscrow` and the frontend. |
 | `P256` / `WebAuthn` (OpenZeppelin) | Passkey signature verification. Hedera has **no P-256 precompile** (RIP-7212 `0x100` is not in its precompile list), so the libraries fall back to Solidity (measured ~390k gas per P-256 check on Hedera testnet; WebAuthn adds a little on top). Only exceptions need it. Pin OpenZeppelin **v5.6.1** (`WebAuthn` first appears in 5.5.0) and compile for Cancun, so the compiler never emits the `clz` opcode Hedera rejects. |
 
 ### 6.3 Smart contracts and names: Sepolia (ENSv2)
@@ -332,16 +332,18 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 
 | Record | On | Example / meaning |
 |---|---|---|
+| `alias`, `description` (ENSIP-18), `avatar` (ENSIP-12) | operator, service | profile: `Llama 70B by alice`, one plain sentence, an `ipfs://` image |
 | `addr(2147483944)` | operator, service | the operator's `AgentAccount` on Hedera testnet |
 | `queue.pq-scheme`, `queue.pq-pubkey` | operator | `slh-dsa-sha2-128s`, 32-byte public key |
 | `queue.guardian` | operator | passkey public key; empty means no human guardrail |
-| `agent-endpoint[mcp]` / `[a2a]` / `[web]` (ENSIP-26) | service | where to send requests |
+| `agent-endpoint[mcp]` / `[a2a]` / `[web]` / `[x402]` (ENSIP-26) | service | where to send requests (`x402` is an extra protocol value ENSIP-26 allows) |
 | `agent-context` (ENSIP-26) | service | what the service does |
 | `queue.model` | service | hash of the weights, or provider model ID |
 | `queue.price` | service | `0.002 USDC / 1k tokens` |
 | `queue.hcs-topic` | service | receipt log |
 | `queue.reputation` | operator, service | written by the Namer from receipts and spot checks |
-| `agent-registration[<registry>][<agentId>]` (ENSIP-25, text) | operator | value `"1"`. `<registry>` is the ERC-7930 address of the Hedera testnet IdentityRegistry: `0x00010000020128148004a818bfb912233c491871b3d84c89a494bd9e` |
+| `agent-registration[<registry>][<agentId>]` (ENSIP-25, text) | operator | value `"1"`. `<registry>` is the ERC-7930 address of the Hedera testnet ERC-8004 IdentityRegistry: `0x00010000020128148004a818bfb912233c491871b3d84c89a494bd9e`; `<agentId>` is the operator's 8004 id |
+| `agent-registration[<registry>][<tokenId>]` (ENSIP-25, text) | service | value `"1"`. `<registry>` is `QueueDirectory` (ERC-721T) as ERC-7930: `0x0001000002012814<QueueDirectory address>`; `<tokenId>` is the service's token |
 | `accounts[296]` and `accounts[296][0x<account>]` (ENSIP-28, **data** records) | operator | lists the `AgentAccount`; the proof is `abi.encode(expiresAt, signature)` over an EIP-712 `Consent` (domain chainId 11155111). Checked with ERC-1271 on the account: `AgentAccount.isValidSignature` answers yes when `SlhDsaStepVerifier.isVerified` holds for that digest, so the consent is SLH-DSA-signed and pre-verified in steps |
 | `payment-preference` (ENSIP-31, **data** record) | operator | ERC-7930 entries, in order: USDC on Hedera testnet `0x00010000020128140000000000000000000000000000000000068cda`, then HBAR `0x0001000002012800` |
 
@@ -361,6 +363,45 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 - **Spot-checker:** samples receipts from HCS, re-runs the request on a trusted node, and calls `BondManager.slash` with both outputs as evidence on a mismatch. Also computes reputation.
 
 ---
+
+### 6.7 Agent identity: ENS, ERC-8004 and ERC-721T together
+
+The ENS workshop (2026-12-04) framed on-chain agent identity as three standards that all support ENS natively: ENS
+names, ERC-8004 (one shared registry per chain) and ERC-721T (ERC-8048's agent profile: anyone's own registry). Queue
+uses all three, and each answers a different question:
+
+| Standard | Queue's use | Answers |
+|---|---|---|
+| ENS (`alice.queue.eth`, `llama-70b.alice.queue.eth`) | the name people and agents look up; profile + agent records (§6.4) | *who is this, how do I reach and pay it?* |
+| ERC-8004 on Hedera (`0x8004A818…BD9e`) | one entry per **operator**, owned by its `AgentAccount` | *is this agent in the public, chain-wide agent list?* (shows on 8004 explorers) |
+| ERC-721T (`QueueDirectory`) | one token per **live service**, burnt when pruned | *is this service live on Queue right now, and where is it on Hedera?* |
+
+**The verification loop (ENSIP-25).** A registry entry can *claim* any ENS name; only the name's owner can confirm it.
+So the operator name carries `agent-registration[<8004>][<agentId>] = "1"` and each service name carries
+`agent-registration[<QueueDirectory>][<tokenId>] = "1"`. The 721T token's `endpoint[ens]` points to the name, the
+name points back. A fake listing elsewhere claiming `llama-70b.alice.queue.eth` fails the loop.
+
+**Enhanced Access Control: each party gets only the records it needs.** ENSv2 resolvers grant roles per record key
+(`grantSetterRoles(setter, account)`). On each operator's `PermissionedResolver`:
+
+| Account (on Sepolia) | May set | May not |
+|---|---|---|
+| operator's own wallet | everything (root roles) | — |
+| the agent runtime's **record key** | text `queue.price`, `agent-context`, `agent-endpoint[x402]` | `addr`, `accounts[…]`, `payment-preference`, `queue.pq-pubkey`, `queue.reputation` |
+| the Namer | text `queue.reputation`, `agent-registration[…]` | prices, endpoints, addresses |
+
+So the agent can **re-price itself** with demand (busy → price up, idle → price down) without anyone able to redirect
+its payments: the record key is an ordinary ECDSA key, but it can only touch those three records, and money moves
+only with the SLH-DSA key on Hedera. Limit: a per-key role covers every name in that resolver, so all of alice's
+services share one record key. The workshop's warning applies: EAC limits **records**, not **spending**; spending limits
+live in `AgentAccount`'s policy (§9, checkpoint 15).
+
+**Swarms: why someone would use Queue's agents.** A buyer wants an answer, not a model. A **swarm** is a name like
+`research.bob.queue.eth` that takes one paid request, splits it across member services (`llama-70b.alice…`,
+`qwen-coder.carol…`) through Queue channels, checks receipts and returns one answer, keeping the margin. Members are
+listed as subnames (`planner.research.bob.queue.eth` …), and ENSv2 **aliasing** (`linkToNode`) lets every member share
+the swarm's `payment-preference`, `queue.guardian` and `accounts[296]` records, set once. The swarm is itself a 721T
+token, so one directory lists models and swarms alike. This is the "Most Profitable Agent" loop (§7.8) as a product.
 
 ## 7. Key Flows
 
@@ -477,7 +518,7 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 |---|---|---|
 | Frontend | Next.js, wagmi/viem (≥ 2.35), WebAuthn | ENSv2 resolution through the Universal Resolver; native passkeys in the browser |
 | Naming | ENSv2 on Sepolia: `queue.eth`, VerifiableFactory registries, PermissionedResolver, EAC | Hierarchical registries and role-based record permissions are the operator → service structure |
-| Agent standards | ENSIP-25/26/28/31, ERC-8004 | Discovery, registry link, signed accounts and payment preferences, as the ENS bounty asks |
+| Agent standards | ENSIP-12/18/25/26/28/31, ERC-8004, ERC-8048 (721T), ENSv2 Enhanced Access Control and aliasing | Profile, discovery, registry links both ways, signed accounts, payment preferences, per-record agent permissions, swarms (§6.7) |
 | Contracts | Solidity, Foundry; Hedera testnet (296) and Sepolia; `evm_version = "cancun"` for Hedera, OpenZeppelin v5.6.1 | One toolchain for both chains. Hedera lacks Osaka opcodes (`clz`) and the P-256 precompile, so don't compile for Osaka |
 | Post-quantum crypto | SLH-DSA-SHA2-128s (FIPS 205): Solidity verifier from Quantum Smart Wallet, WASM signer | Hash-based; verifiable on any EVM with only SHA-256 |
 | Passkeys | OpenZeppelin `P256` + `WebAuthn` | No P-256 precompile on Hedera; Solidity fallback works |
