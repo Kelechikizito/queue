@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Registers queue.eth on the live Sepolia ENSv2 deployment (the one sepolia.app.ens.domains reads),
-# NOT the frozen hackathon set Herit used.
+# Registers queue.eth on the Sepolia ENSv2 set that the Universal Resolver reads
+# (0xeEeE…EeEe → root 0xb458… → .eth registry 0xd4eb…): the "Sepolia v2 redeploy (2026-10-01)",
+# contract/lib/contracts-v2/contracts/deployments/sepolia at 07e55a05.
 #
-# Addresses: github.com/ensdomains/contracts-v2/tree/main/contracts/deployments/sepolia
-# (deployedAt 2026-06-29). Checked on 2026-12-04: all have code, queue is available,
-# price is ~8 MockUSDC for one year, commitment must be 60s to 24h old.
+# The first registration (2026-12-04) used the older set (registry 0x67b7…), which viem and wallets
+# don't read. Checked on 2026-12-04: queue is available here, ~8 MockUSDC for one year,
+# commitment must be 60s to 24h old.
 #
 # Usage:
 #   ACCOUNT=sepolia-acc OWNER=0xYourAddress ./script/register-queue-eth.sh
@@ -14,9 +15,9 @@
 set -euo pipefail
 
 RPC="${RPC:-${SEPOLIA_RPC_URL:-https://ethereum-sepolia-rpc.publicnode.com}}"
-REGISTRAR=0xa4449a0dd2b83007553d9b1d28b583a46a805a30
-ETH_REGISTRY=0x67b728a792e789a8978b30cf1b3b641f19354b43
-USDC=0xd3322b29a7bdee707d1684676f149bf41aa3422f   # MockUSDC, 6 decimals, open mint
+REGISTRAR=0xf633e7fc17e2bbe0d0965d18ec1821dcb754a3d3
+ETH_REGISTRY=0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4
+USDC=0x240b0316df57887dbbe58b586508b19e633a14aa   # MockUSDC, 6 decimals, open mint
 LABEL=queue
 DURATION=31536000                                  # 365 days
 ZERO=0x0000000000000000000000000000000000000000

@@ -50,6 +50,16 @@ Failed one-transaction check, `INSUFFICIENT_GAS` from the SHA-256 cap: `0x3aa229
 
 ## Sepolia (chain 11155111)
 
-| Name | Owner | Expires |
-|---|---|---|
-| `queue.eth` (ENSv2) | `0xDBC29E79b2B3b62C015AB598D0bb86681313d90F` | 2027-12-04 |
+| Name | Owner | Expires | Registry |
+|---|---|---|---|
+| `queue.eth` (ENSv2) | `0xDBC29E79b2B3b62C015AB598D0bb86681313d90F` | 2027-12-04 10:14 UTC | `.eth` registry `0xd4eb…a8b4`, the set the Universal Resolver reads |
+
+Registered 2026-12-04, tx [`0xb1bae5ac…94b5`](https://sepolia.etherscan.io/tx/0xb1bae5ac781f86a0c4cf4d67454d366c874528097a05741d52e7bef2417294b5)
+(block 12271923, 8.000021 MockUSDC). ENS contracts: `contract/lib/contracts-v2/contracts/deployments/sepolia` at
+`07e55a05`. Path a lookup takes: Universal Resolver `0xeEeE…EeEe` → root `0xb458…c43f` → `.eth` `0xd4eb…a8b4`.
+
+### Retired
+
+| Name | Why |
+|---|---|
+| `queue.eth` in `.eth` registry `0x67b7…3f19` (older set, registrar `0xa444…5a30`) | Registered first, same day. The Universal Resolver doesn't read that set, so names there don't resolve in viem, wallets or the ENS app. Left to expire. |
