@@ -321,12 +321,16 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 
 | Piece | Responsibility |
 |---|---|
-| `queue.eth` | Registered 2026-12-04 to `0xDBC2…d90F`, expires 2027-12-04. Its subregistry and resolver are set to Queue's contracts at deploy time. |
-| `QueueRegistrar.sol` | Holds the registrar role on `queue.eth`'s subregistry. The **only** way to create `<operator>.queue.eth`, so every operator name proves the operator went through `AgentFactory` (PQ wallet, ERC-8004 entry, bond). Enforces label rules. |
+| `queue.eth` | Registered 2026-12-04 to `0xDBC2…d90F` on the ENSv2 set the Universal Resolver reads (`.eth` registry `0xd4eb…`), expires 2027-12-04. Its subregistry points at `QueueRegistrar`'s registry at deploy. |
+| `QueueRegistrar.sol` | Makes `queue.eth`'s registry and alone holds the registrar role in it, so it is the **only** way to create `<operator>.queue.eth`. Called by the Namer, which mirrors `AgentFactory`'s `OperatorCreated`, so every operator name stands for an operator with a PQ wallet, an ERC-8004 entry and a bond. Also registers and prunes `<service>.<operator>.queue.eth`. |
 | Per-operator `UserRegistry` | One registry per operator through **VerifiableFactory** (Herit's pattern): an operator's service subnames live in its own registry, so one operator can't touch another's names. |
-| Per-operator `PermissionedResolver` | **One resolver per operator**, a proxy of `PermissionedResolverImpl` deployed through VerifiableFactory next to its `UserRegistry`; it holds that operator's name and all its service records. One per operator is required because EAC record roles are scoped to the record **key**, not the name: `grantSetterRoles(setText(name, "queue.price", ""), agent)` lets the agent set `queue.price` on *every* name in that resolver. A shared resolver would let alice reprice bob's services. **EAC roles**: the Namer holds root admin; the operator's agent gets per-key `ROLE_SET_TEXT` on `queue.price` and `agent-context` (so it can edit them on all of its own services); `addr`, `queue.pq-pubkey`, `queue.reputation` are never granted, so only the Namer can set them. `grantRoles()` is disabled; grants go through `grantSetterRoles()`. |
+| Per-operator `PermissionedResolver` | **One resolver per operator**, a proxy of `PermissionedResolverImpl` deployed through VerifiableFactory next to its `UserRegistry`; it holds that operator's name and all its service records. One per operator is required because EAC record roles are scoped to the record **key**, not the name: `grantSetterRoles(setText(name, "queue.price", ""), agent)` lets the agent set `queue.price` on *every* name in that resolver. A shared resolver would let alice reprice bob's services. **Only `QueueRegistrar` holds root roles**; everyone else gets named keys (§6.7). `grantRoles()` is disabled; grants go through `grantSetterRoles()`. |
 
-**Name lifecycle rules** (lesson from Herit): a child's expiry is never later than its parent's. Revoking an operator takes all its services down. Renew `queue.eth` before it expires on 2027-12-04.
+**Name lifecycle rules** (lessons from Herit and checkpoint 9):
+- A child's expiry is never later than its parent's: every subname expires with `queue.eth`.
+- Pruning a service unregisters it **and** unlinks its records (`linkToRecord(name, 0)`). Unregistering alone isn't enough: ENS falls back to the parent's resolver, which is the same resolver and still holds the service's records.
+- Names are owned by the operator's wallet with **no roles** on the name token, so an operator can't repoint its name at another resolver and escape the key rules.
+- Renew `queue.eth` before it expires on 2027-12-04. Taking a whole operator down is not built yet.
 
 ### 6.4 ENS records
 
@@ -386,9 +390,13 @@ name points back. A fake listing elsewhere claiming `llama-70b.alice.queue.eth` 
 
 | Account (on Sepolia) | May set | May not |
 |---|---|---|
-| operator's own wallet | everything (root roles) | — |
+| operator's own wallet | profile (`alias`, `description`, `avatar`, `url`), `agent-endpoint[mcp/a2a/web/x402]`, `agent-context`, `queue.price/model/hcs-topic/pq-scheme/pq-pubkey/guardian`, `addr` for ETH and Hedera, data `payment-preference`, `accounts[296]` | `queue.reputation` |
 | the agent runtime's **record key** | text `queue.price`, `agent-context`, `agent-endpoint[x402]` | `addr`, `accounts[…]`, `payment-preference`, `queue.pq-pubkey`, `queue.reputation` |
-| the Namer | text `queue.reputation`, `agent-registration[…]` | prices, endpoints, addresses |
+| the Namer | text `queue.reputation` | prices, endpoints, addresses |
+| `QueueRegistrar` | root roles: writes the first records (incl. ENSIP-25 `agent-registration[…]`) at registration, wipes a pruned service | — (no root roles for anyone else) |
+
+The operator gets **named keys, not root**: a root `ROLE_SET_TEXT` would also cover `queue.reputation`, and an
+operator able to write its own reputation makes the record meaningless. Proven on a Sepolia fork (checkpoint 9).
 
 So the agent can **re-price itself** with demand (busy → price up, idle → price down) without anyone able to redirect
 its payments: the record key is an ordinary ECDSA key, but it can only touch those three records, and money moves
