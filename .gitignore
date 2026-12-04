@@ -11,9 +11,6 @@ contract/out/
 contract/cache/
 contract/docs/
 
-# Foundry dependencies (installed with `forge install`, not committed)
-contract/lib/
-
 # Foundry broadcasts: keep real deployments, drop local-chain and dry runs
 contract/broadcast/*/31337/
 contract/broadcast/**/dry-run/
