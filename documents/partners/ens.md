@@ -26,7 +26,7 @@ Fetched 2026-12-03 from https://docs.ens.domains/llms.txt and /llms-full.txt. Th
 - Addresses: /learn/deployments. They are rendered by a component, so they are not in llms-full.txt.
 
 ## Agent standards (all marked draft)
-- ENSIP-25: `agent-registration[<ERC-7930 registry>][<agentId>]` text record links a name to an agent registry entry (e.g. ERC-8004). Non-empty means verified.
+- ENSIP-25: `agent-registration[<ERC-7930 registry>][<agentId>]` text record links a name to an agent registry entry (e.g. ERC-8004). Non-empty means verified. Full spec: [ensip-25.md](ensip-25.md).
 - ENSIP-26: `agent-context` and `agent-endpoint[mcp|a2a|web]` text records for discovery.
 - ENSIP-31: `payment-preference` ENSIP-24 data record listing accepted assets and preferred chains.
 
