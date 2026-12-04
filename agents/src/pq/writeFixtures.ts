@@ -1,5 +1,5 @@
 // Writes noble-made signatures and their step plans to contract/test/fixtures/noble-slhdsa.json,
-// so Foundry can check them in both Solidity verifiers (SlhDsaStepVerifierNoble.t.sol).
+// so Foundry can check them in both Solidity verifiers (test/integration/SlhDsaStepVerifierNobleTest.t.sol).
 // Seeded and deterministic, so running it again gives the same file.
 //
 //   cd agents && node src/pq/writeFixtures.ts

@@ -5,7 +5,7 @@ import {Test} from "forge-std/Test.sol";
 
 import {SlhDsaVerifier} from "src/crypto/SlhDsaSha2_128s.sol";
 import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
-import {Vector, Vectors} from "test/crypto/Vectors.sol";
+import {Vector, Vectors} from "test/utils/Vectors.sol";
 
 /// @dev The original one-transaction verifier is the reference: whatever it says about a signature,
 ///      the step verifier must say too, however the layers are split.

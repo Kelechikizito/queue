@@ -6,7 +6,7 @@ import { keygen, sign, verify } from './slhDsa.ts';
 import { DEFAULT_MAX_BLOCKS, HEAD_BYTES, LAYER_BYTES, measureWork, planSteps } from './stepPlan.ts';
 
 // The 4 signatures made by Quantum Smart Wallet's Rust signer, the same ones the Solidity tests use.
-const VECTORS_SOL = new URL('../../../contract/test/crypto/Vectors.sol', import.meta.url);
+const VECTORS_SOL = new URL('../../../contract/test/utils/Vectors.sol', import.meta.url);
 
 type Vector = { pk: Uint8Array; message: Uint8Array; ctx: Uint8Array; sig: Uint8Array };
 

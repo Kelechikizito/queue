@@ -5,7 +5,7 @@ import {Script} from "forge-std/Script.sol";
 import {console} from "forge-std/console.sol";
 
 import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
-import {Vector, Vectors} from "test/crypto/Vectors.sol";
+import {Vector, Vectors} from "test/utils/Vectors.sol";
 
 /// @title CheckSlhDsa
 /// @notice Verifies test vector 0 on Hedera in two real transactions: `start` with 3 layers, then

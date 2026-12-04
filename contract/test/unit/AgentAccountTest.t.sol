@@ -5,6 +5,8 @@ import {Test} from "forge-std/Test.sol";
 
 import {AgentAccount} from "src/AgentAccount.sol";
 import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
+import {HederaTokens} from "src/hedera/HederaTokens.sol";
+import {IIdentityRegistry} from "src/interfaces/IIdentityRegistry.sol";
 import {MockHts, MockStepVerifier, Recorder, Reenterer} from "test/utils/AccountMocks.sol";
 
 /// @dev Unit tests with a mock verifier: the test marks a message as signed, so each test checks one
@@ -25,6 +27,8 @@ contract AgentAccountTest is Test {
 
     bytes internal constant PK = hex"00112233445566778899aabbccddeeffffeeddccbbaa99887766554433221100";
 
+    IIdentityRegistry internal constant NO_REGISTRY = IIdentityRegistry(address(0));
+
     AgentAccount internal account;
     MockStepVerifier internal verifier;
     Recorder internal recorder;
@@ -39,7 +43,7 @@ contract AgentAccountTest is Test {
     function setUp() public {
         verifier = new MockStepVerifier();
         recorder = new Recorder();
-        account = new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, address(0));
+        account = new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, address(0), NO_REGISTRY, "");
         vm.deal(address(account), 10 * ONE_HBAR);
     }
 
@@ -179,7 +183,7 @@ contract AgentAccountTest is Test {
 
     function testOtherAccountWithTheSameKeyIsNotSigned() public {
         // ARRANGE
-        AgentAccount twin = new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, address(0));
+        AgentAccount twin = new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, address(0), NO_REGISTRY, "");
         vm.deal(address(twin), ONE_HBAR);
         _sign(0, bob, ONE_HBAR, "");
 
@@ -283,7 +287,7 @@ contract AgentAccountTest is Test {
         _etchHts(HTS_SUCCESS);
 
         // ACT
-        AgentAccount linked = new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, USDC);
+        AgentAccount linked = new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, USDC, NO_REGISTRY, "");
 
         // ASSERT
         assertEq(MockHts(HTS).s_account(), address(linked), "associated the wrong account");
@@ -296,26 +300,26 @@ contract AgentAccountTest is Test {
         _etchHts(tokenNotFound);
 
         // ACT / ASSERT
-        vm.expectRevert(abi.encodeWithSelector(AgentAccount.AgentAccount__AssociateFailed.selector, tokenNotFound));
-        new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, USDC);
+        vm.expectRevert(abi.encodeWithSelector(HederaTokens.HederaTokens__AssociateFailed.selector, tokenNotFound));
+        new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, USDC, NO_REGISTRY, "");
     }
 
     function testAssociationWithoutHtsReverts() public {
         // ACT / ASSERT
-        vm.expectRevert(abi.encodeWithSelector(AgentAccount.AgentAccount__AssociateFailed.selector, int64(-1)));
-        new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, USDC);
+        vm.expectRevert(abi.encodeWithSelector(HederaTokens.HederaTokens__AssociateFailed.selector, int64(-1)));
+        new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, USDC, NO_REGISTRY, "");
     }
 
     function testRejectsBadKeyLength() public {
         // ACT / ASSERT
         vm.expectRevert(AgentAccount.AgentAccount__BadKeyLength.selector);
-        new AgentAccount(SlhDsaStepVerifier(address(verifier)), hex"0011", address(0));
+        new AgentAccount(SlhDsaStepVerifier(address(verifier)), hex"0011", address(0), NO_REGISTRY, "");
     }
 
     function testRejectsZeroVerifier() public {
         // ACT / ASSERT
         vm.expectRevert(AgentAccount.AgentAccount__ZeroAddress.selector);
-        new AgentAccount(SlhDsaStepVerifier(address(0)), PK, address(0));
+        new AgentAccount(SlhDsaStepVerifier(address(0)), PK, address(0), NO_REGISTRY, "");
     }
 
     function testStoresTheKey() public view {

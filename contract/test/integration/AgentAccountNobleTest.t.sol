@@ -40,7 +40,7 @@ contract AgentAccountNobleTest is Test {
 
         /// @dev The JS side signed for this exact address, so the account must live there.
         address at = vm.parseJsonAddress(json, ".account");
-        deployCodeTo("AgentAccount.sol:AgentAccount", abi.encode(verifier, pk, address(0)), at);
+        deployCodeTo("AgentAccount.sol:AgentAccount", abi.encode(verifier, pk, address(0), address(0), ""), at);
         account = AgentAccount(payable(at));
         vm.deal(at, 5e8);
     }

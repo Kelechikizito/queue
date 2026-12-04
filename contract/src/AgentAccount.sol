@@ -5,6 +5,8 @@ import {IERC1271} from "@openzeppelin/contracts/interfaces/IERC1271.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
+import {HederaTokens} from "src/hedera/HederaTokens.sol";
+import {IIdentityRegistry} from "src/interfaces/IIdentityRegistry.sol";
 
 /**
  * @title AgentAccount
@@ -19,6 +21,9 @@ import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
  *      once, here, for exactly that call. Anyone may send it; nobody can change it.
  * @dev Two contexts keep the two kinds of signature apart: `CTX_EXECUTE` for calls and `CTX_ERC1271`
  *      for ERC-1271 approvals (ENSIP-28 consent). One can never be replayed as the other.
+ * @dev Registers itself in ERC-8004 from its constructor, so the account owns its agent entry and is its
+ *      `agentWallet`. Mid-constructor it has no code, so the registry's `_safeMint` does not ask it to
+ *      accept the NFT.
  */
 contract AgentAccount is IERC1271, ReentrancyGuard {
     /*//////////////////////////////////////////////////////////////
@@ -27,8 +32,6 @@ contract AgentAccount is IERC1271, ReentrancyGuard {
 
     error AgentAccount__ZeroAddress();
     error AgentAccount__BadKeyLength();
-    /// @dev The HTS precompile did not answer SUCCESS (22) when linking the token.
-    error AgentAccount__AssociateFailed(int64 code);
     error AgentAccount__WrongNonce(uint256 expected, uint256 given);
     /// @dev The verifier has no record of this key signing this message under `CTX_EXECUTE`.
     error AgentAccount__NotSigned(bytes32 message);
@@ -43,10 +46,6 @@ contract AgentAccount is IERC1271, ReentrancyGuard {
 
     uint256 private constant PK_BYTES = 32;
 
-    /// @dev Hedera Token Service precompile, and its SUCCESS response code.
-    address private constant HTS = address(0x167);
-    int64 private constant HTS_SUCCESS = 22;
-
     bytes4 private constant ERC1271_NO = 0xffffffff;
 
     /// @dev Where signatures are checked, in steps, before this account acts on them.
@@ -55,6 +54,12 @@ contract AgentAccount is IERC1271, ReentrancyGuard {
     /// @dev The 32-byte public key in two halves, since an immutable cannot be `bytes`.
     bytes16 public immutable I_PK_SEED;
     bytes16 public immutable I_PK_ROOT;
+
+    /// @dev The ERC-8004 registry this account registered in; `address(0)` if it did not register.
+    IIdentityRegistry public immutable I_IDENTITY_REGISTRY;
+
+    /// @dev This account's ERC-8004 agent id. Only meaningful when `I_IDENTITY_REGISTRY` is set (ids start at 0).
+    uint256 public immutable I_AGENT_ID;
 
     /// @dev The only nonce `execute` accepts next. Goes up by one per executed call.
     uint256 private s_nonce;
@@ -72,16 +77,26 @@ contract AgentAccount is IERC1271, ReentrancyGuard {
     /// @param verifier The step verifier the relayer runs signatures through.
     /// @param pk The agent's SLH-DSA-SHA2-128s public key: PK.seed then PK.root, 16 bytes each.
     /// @param usdc Token to link through HTS so this account can hold it. `address(0)` skips it.
+    /// @param identityRegistry ERC-8004 registry to register in. `address(0)` skips it.
+    /// @param agentURI The ERC-8004 registration file for this agent.
     /// @dev On Hedera an account must associate a token before it can receive it.
-    constructor(SlhDsaStepVerifier verifier, bytes memory pk, address usdc) {
+    constructor(
+        SlhDsaStepVerifier verifier,
+        bytes memory pk,
+        address usdc,
+        IIdentityRegistry identityRegistry,
+        string memory agentURI
+    ) {
         if (address(verifier) == address(0)) revert AgentAccount__ZeroAddress();
         if (pk.length != PK_BYTES) revert AgentAccount__BadKeyLength();
 
         I_VERIFIER = verifier;
         I_PK_SEED = bytes16(_word(pk, 0));
         I_PK_ROOT = bytes16(_word(pk, 16));
+        I_IDENTITY_REGISTRY = identityRegistry;
 
-        if (usdc != address(0)) _associate(usdc);
+        if (usdc != address(0)) HederaTokens.associate(usdc);
+        I_AGENT_ID = address(identityRegistry) == address(0) ? 0 : identityRegistry.register(agentURI);
     }
 
     /// @dev HBAR in. On Hedera `msg.value` is in tinybars (8 decimals).
@@ -144,13 +159,6 @@ contract AgentAccount is IERC1271, ReentrancyGuard {
     /*//////////////////////////////////////////////////////////////
                            INTERNAL FUNCTIONS
     //////////////////////////////////////////////////////////////*/
-
-    function _associate(address token) private {
-        (bool ok, bytes memory result) =
-            HTS.call(abi.encodeWithSignature("associateToken(address,address)", address(this), token));
-        int64 code = ok && result.length == 32 ? abi.decode(result, (int64)) : int64(-1);
-        if (code != HTS_SUCCESS) revert AgentAccount__AssociateFailed(code);
-    }
 
     /// @dev 32 bytes of `data` starting at `offset`.
     function _word(bytes memory data, uint256 offset) private pure returns (bytes32 word) {
