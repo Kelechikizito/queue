@@ -43,7 +43,7 @@ Rules:
 - [x] 5 — `AgentAccount` part 1
 - [x] 6 — First real money move (HBAR; USDC rerun pending the faucet)
 - [x] 7 — `AgentFactory` + `BondManager` (bond part); tests reorganised (unit / fuzz / integration); live deploy at 10
-- [ ] 8 — `QueueDirectory` (an ERC-721T agent registry)
+- [x] 8 — `QueueDirectory` (an ERC-721T agent registry); deploy at 10
 - [ ] 9 — `QueueRegistrar` on Sepolia
 - [ ] 10 — The Namer
 - [ ] 11 — `ChannelEscrow`
@@ -279,8 +279,8 @@ and `agent-registration[…]`.
 
 **Goal.** Names appear by themselves when an operator signs up.
 
-**First (you).** Deploy `AgentFactory` and create alice through it (checkpoint 7 guide §5); her new account
-replaces the checkpoint 6 one.
+**First (you).** Deploy `AgentFactory` and `QueueDirectory` (owner: you; authority: the Namer's key), and create
+alice through the factory (checkpoint 7 guide §5). Her new account replaces the checkpoint 6 one.
 
 **Write (Claude).** A service that watches `OperatorCreated`, creates `alice.queue.eth` and `llama-70b.alice.queue.eth`,
 writes the records in ARCHITECTURE §6.4 (profile `alias`/`description`/`avatar`, agent records, ENSIP-25 links to both
