@@ -28,6 +28,8 @@ SEPOLIA_SENDER  ?= 0xDBC29E79b2B3b62C015AB598D0bb86681313d90F
 
 # The Namer: agents/.keys/namer.json, same address on both chains.
 NAMER ?= 0x2409897FBd1d20901C719252549f71F3341FBd29
+# The relayer: agents/.keys/relayer.json. Pays gas for PQ-signed calls; can't move an account's money.
+RELAYER ?= 0xb5c94EF3e675b8561A58777d00A93CD164CeF0C4
 
 # Hedera testnet, from documents/deployments.md.
 STEP_VERIFIER     := 0xE61137F388DB84725338cD4376849893C1868cfE
@@ -53,6 +55,16 @@ REGISTRAR     ?= 0x284BFa7c48B6C556c0084881965Bfff0837423B6
 AGENT         ?= alice
 AGENT_ACCOUNT ?= 0x02B6cC30dF2e3d1F3A64f5C220e958542706069E
 SERVICE       ?= llama-3b
+
+# The buyer and its AgentAccount (checkpoint 13), or `wallet` for a plain wallet buyer (carol, checkpoint 14).
+# bob's account was made at checkpoint 13; `make account-of AGENT=bob` no longer shows it, because the address depends
+# on the registration file it was made with and bob's file has changed since.
+BUYER         ?= bob
+BUYER_ACCOUNT ?= 0x1d0D858b3FE9DD4b73EC5c69587a36f353882bd7
+BOB_ACCOUNT   := 0x1d0D858b3FE9DD4b73EC5c69587a36f353882bd7
+
+# A swarm and the service it buys from (checkpoint 14).
+MEMBER        ?= llama-3b.alice.queue.eth
 
 # The minimum gas price follows the HBAR price (1,900 gwei on 2026-12-04, 2,100 on 2026-12-05); 2500gwei leaves room.
 # If a send fails with "below configured minimum gas price", raise it: make associate-usdc HEDERA_GAS=3000gwei
@@ -157,10 +169,10 @@ deploy-registrar: ## Deploy QueueRegistrar and point queue.eth's subregistry at 
 
 ##@ Interactions: Hedera testnet
 
-# alice's public key is public data; it is read from the git-ignored key file agents/src/keys.ts made.
-# Her agentURI is her registration file (agents/registrations/alice.json) as a data: URI: the Namer reads it.
-PK  ?= $(shell node -p "require('../agents/.keys/alice.json').publicKey" 2>/dev/null)
-URI ?= $(shell node ../agents/src/operator/agentUri.ts alice 2>/dev/null)
+# AGENT's public key is public data; it is read from the git-ignored key file agents/src/keys.ts made.
+# Its agentURI is its registration file (agents/registrations/$(AGENT).json) as a data: URI: the Namer reads it.
+PK  ?= $(shell node -p "require('../agents/.keys/$(AGENT).json').publicKey" 2>/dev/null)
+URI ?= $(shell node ../agents/src/operator/agentUri.ts $(AGENT) 2>/dev/null)
 
 .PHONY: associate-usdc
 associate-usdc: ## Link USDC to HEDERA_ACCOUNT so it can receive it (needed before the faucet's USDC arrives)
@@ -175,8 +187,20 @@ approve-bond: check-BOND_MANAGER ## Let the BondManager take MIN_BOND USDC from 
 	cast send $(USDC) "approve(address,uint256)" $(BOND_MANAGER) $(MIN_BOND) $(HEDERA_SEND) --gas-limit 1000000
 
 .PHONY: create-agent
-create-agent: check-FACTORY check-PK check-URI ## Create an AgentAccount for PK through the factory (posts MIN_BOND)
+create-agent: check-FACTORY check-PK check-URI ## Create AGENT's AgentAccount through the factory (posts MIN_BOND)
 	cast send $(FACTORY) "create(bytes,string,uint256)" $(PK) "$(URI)" $(MIN_BOND) $(HEDERA_SEND) --gas-limit 3000000
+
+.PHONY: account-of
+account-of: check-FACTORY check-PK check-URI ## Print the AgentAccount address AGENT gets (or got) from create-agent
+	@cast call $(FACTORY) "accountOf(address,bytes,string)(address)" $(HEDERA_SENDER) $(PK) "$(URI)" --rpc-url $(HEDERA_RPC)
+
+.PHONY: send-usdc
+send-usdc: check-TO check-AMOUNT ## Send AMOUNT USDC units (6 decimals) from HEDERA_ACCOUNT to TO
+	cast send $(USDC) "transfer(address,uint256)" $(TO) $(AMOUNT) $(HEDERA_SEND) --gas-limit 1000000
+
+.PHONY: fund-relayer
+fund-relayer: ## Send the relayer 30 HBAR for gas (it carries every PQ-signed call)
+	cast send $(RELAYER) --value 30ether $(HEDERA_SEND)
 
 .PHONY: fund-namer-hedera
 fund-namer-hedera: ## Send the Namer 20 HBAR for gas (creates its Hedera account)
@@ -209,6 +233,39 @@ provider: ## Run SERVICE's provider server (needs Ollama running with its model 
 .PHONY: close-channel
 close-channel: check-CHANNEL ## Settle CHANNEL with the newest voucher SERVICE holds
 	cd ../agents && node src/provider/close.ts $(AGENT) $(SERVICE) $(CHANNEL)
+
+##@ The swarm (agents/src/swarm)
+
+.PHONY: swarm
+swarm: ## Run bob's research swarm on :4022, buying from MEMBER (alice's provider must be running)
+	cd ../agents && node src/swarm/main.ts bob research $(MEMBER)
+
+.PHONY: margin
+margin: ## Print the research swarm's sales, costs and margin
+	cd ../agents && node src/swarm/margin.ts research
+
+.PHONY: publish-bob
+publish-bob: ## Publish bob's registration file (adds research), signed by his PQ key (then make namer-once)
+	cd ../agents && node src/operator/publish.ts bob $(BOB_ACCOUNT)
+
+##@ The buyer (agents/src/buyer)
+
+.PHONY: wallet
+wallet: ## Make BUYER's plain wallet (once), link USDC once it has HBAR, print where it stands
+	cd ../agents && node src/buyer/wallet.ts $(BUYER)
+
+.PHONY: fund-wallet
+fund-wallet: check-WALLET ## Send WALLET 20 HBAR for gas (creates its Hedera account)
+	cast send $(WALLET) --value 20ether $(HEDERA_SEND)
+
+.PHONY: buy-research
+buy-research: ## carol (plain wallet) asks research.bob.queue.eth 3 questions
+	cd ../agents && node src/buyer/main.ts carol wallet research.bob.queue.eth
+
+
+.PHONY: buy
+buy: check-BUYER_ACCOUNT ## BUYER looks up SERVICE.AGENT.queue.eth, opens a channel (or reuses one), makes 3 paid calls
+	cd ../agents && node src/buyer/main.ts $(BUYER) $(BUYER_ACCOUNT) $(SERVICE).$(AGENT).queue.eth
 
 ##@ Interactions: Sepolia
 
