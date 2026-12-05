@@ -1,4 +1,6 @@
-// The provider settles a channel with the newest voucher it holds.
+// The provider settles a channel with the newest voucher it holds, claiming only what its receipts show was spent.
+// Vouchers are signed ahead of use, so the newest one usually covers a hold that was never used; since checkpoint
+// 17 the escrow pays the claim and gives the buyer back the rest.
 //   1. An AgentAccount buyer: its SLH-DSA voucher is checked in steps on SlhDsaStepVerifier (PQ check of the
 //      voucher). The escrow then asks the buyer's account through ERC-1271, which answers from that check.
 //      Any other buyer: its ECDSA signature goes straight into close.
@@ -36,7 +38,9 @@ const signature = Buffer.from(entry.voucher.signature, 'base64');
 const digest = voucherDigest(296n, ESCROW, { channelId, serviceNode: channel.serviceNode, cumulativeAmount: amount });
 const onChain = await publicClient.readContract({ address: ESCROW, abi: escrowAbi, functionName: 'voucherDigest', args: [channelId, amount] });
 if (onChain !== digest) throw new Error('voucher digest differs from the escrow\'s');
-console.log(`channel ${id}: settling ${amount} (spent ${entry.spent}) of ${channel.deposit} deposited by ${channel.buyer}`);
+const spent = BigInt(entry.spent);
+const claim = spent < amount ? spent : amount;
+console.log(`channel ${id}: claiming ${claim} (voucher ${amount}) of ${channel.deposit} deposited by ${channel.buyer}`);
 
 let closeSig: Hex = '0x';
 const pk = await escrow.pqKeyOf(channel.buyer);
@@ -49,7 +53,7 @@ if (pk) {
 }
 
 console.log(`2. ${agent}'s close, signed with its PQ key`);
-const data = encodeFunctionData({ abi: escrowAbi, functionName: 'close', args: [channelId, amount, closeSig] });
+const data = encodeFunctionData({ abi: escrowAbi, functionName: 'close', args: [channelId, amount, claim, closeSig] });
 const { execute } = await relay(publicClient, wallet, loadAgent(agent), channel.payee, { target: ESCROW, value: 0n, data });
 
 entry.closed = execute;

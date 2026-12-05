@@ -10,7 +10,7 @@ export const ESCROW: Address = '0x4c109B711E59fa9ca08591873AC1469B0329DAd9';
 export const escrowAbi = parseAbi([
   'struct Channel { address buyer; uint48 expiresAt; uint16 feeBps; uint8 status; address payee; bytes32 serviceNode; uint256 deposit; }',
   'function channelOf(uint256 channelId) view returns (Channel)',
-  'function close(uint256 channelId, uint256 cumulativeAmount, bytes signature)',
+  'function close(uint256 channelId, uint256 voucherAmount, uint256 claimed, bytes signature)',
   'function voucherDigest(uint256 channelId, uint256 cumulativeAmount) view returns (bytes32)',
   'error ChannelEscrow__NotOpen(uint256 channelId)',
   'error ChannelEscrow__NotPayee(address payee)',
