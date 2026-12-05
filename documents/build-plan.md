@@ -9,6 +9,12 @@ frontend. You run every deploy with your own keystore, in your own terminal.
 
 No dates. We build the best product as fast as we can, one checkpoint at a time, and **stop after every checkpoint**.
 
+**Scope (2026-12-05).** Only two things earn a place in the plan: Queue's core (find a service by name, pay per call
+through PQ channels, signed receipts, human guardrails, honesty checks) and the two partner prizes we enter,
+**Hedera** (Most Profitable Agent) and **ENS** (AI agents with ENSv2). Bloxchain and Tachi are out: Bloxchain isn't
+deployed on Hedera, so it would govern money outside bob's PQ account, and Tachi needs a separate deployment on
+Bitcoin Signet. Anything else waits until after submission.
+
 ---
 
 ## How a checkpoint works
@@ -50,13 +56,14 @@ Rules:
 - [x] 12 — The provider server (alice serves llama-3b; `exact` moved to 14)
 - [x] 13 — The buyer client (full paid loop: channel 1 opened, 3 calls, closed)
 - [x] 14a — Bob's research swarm earns a margin (carol paid 0.03; bob kept 0.020756 after settling)
-- [ ] 14b — Outside agents pay with x402 `exact`; bob re-prices; member subnames; Discord post
-- [ ] 15 — Policy and pending actions
+- [x] 14b — Outside agents pay with x402 `exact` (own facilitator, USDC, public via tunnel); bob re-prices in ENS;
+      quickstart (Discord post saved in `documents/discord-post.md`, you post it later)
+- [x] 14c — ENSIP-31 payment preference (USDC on Hedera) on every name; ENSIP-28 moves to the fresh deploy (22)
+- [x] 14d — bob pays his own gas: meter + capped USDC allowance, collected by the relayer (−0.124 USDC after the one-time allowance)
+- [x] 15 — Policy and pending actions (stored in the contract): unknown calls held; deploys at 22
 - [ ] 16 — Passkey approve and freeze
-- [ ] 17 — Spot checks, slashing, removing a name
-- [ ] 18 — App: directory
-- [ ] 19 — App: operator dashboard and guardian page
-- [ ] 20 — App: demo console and hosted deploy
+- [ ] 17 — Spot checks, slashing, removing a name; escrow closes for what the receipts show
+- [ ] 18 — The app: directory, live buy-and-receipt demo, guardian page, hosted (was 18–20)
 - [ ] 21 — Contract audit
 - [ ] 22 — Fresh final deploy
 - [ ] 23 — README and feedback files
@@ -94,7 +101,9 @@ Checked in the repo when this plan was written (2026-12-04):
 | Payment path | Post-quantum voucher channels first. The capped ECDSA session key is only a fallback if checkpoints 11–13 are blocked |
 | Inference | Local open model through Ollama, temperature 0, fixed seed, so spot checks can repeat the output |
 | Outside revenue | Starts at checkpoint 14, early, so other teams have time to find and pay us |
-| Pending actions | Decided at checkpoint 15 (recommended: stored in the contract) |
+| Pending actions | Stored in the contract (the Hedera Schedule Service is cut) |
+| Partner prizes | Hedera and ENS only. Bloxchain and Tachi are out (see Scope) |
+| Swarm member subnames with aliasing | Cut. One member so far, and it needs a third name level in QueueRegistrar |
 
 ---
 
@@ -329,8 +338,42 @@ The PQ checks show on HashScan: the buyer's `open`, its last voucher, and the pr
 ## Checkpoint 14 — Bob's swarm subcontracts, outside agents can pay
 
 **Split (2026-12-05).** 14a: the research swarm buys from alice and sells per call at a margin; carol, a plain
-wallet, is the first outside-style buyer. 14b: Hedera `exact` through a facilitator, re-pricing with demand, member
-subnames with aliasing, the quickstart and Discord post.
+wallet, is the first outside-style buyer. 14b: Hedera `exact` through a facilitator, re-pricing with demand, the
+quickstart and Discord post. Member subnames with aliasing were planned as 14c and are cut (see Scope): they need
+a third name level in QueueRegistrar, and there is only one member so far.
+
+## Checkpoint 14c — ENS records the bounty names
+
+**Goal.** Two lines of the ENS bounty that `ARCHITECTURE.md` §3.2 promised and nothing writes yet.
+
+**Write (Claude).** The Namer writes, for each service, **ENSIP-31** payment preferences (USDC on Hedera testnet,
+schemes `queue-voucher` and `exact`) and, for each operator, **ENSIP-28** linked accounts: the `AgentAccount`, with
+its consent signed by the operator's SLH-DSA key. The buyer and the quickstart read the payment preference.
+
+**Found (2026-12-05).** The owner wallet already holds the `payment-preference` grant, so ENSIP-31 goes on existing
+names now (`make ens-records`), and the Namer writes it for new ones. ENSIP-28's proof lives under its own key,
+`accounts[296][0x<account>]`, which nobody holds a grant for, and QueueRegistrar only writes records at registration.
+So ENSIP-28 goes in at **checkpoint 22**: the operator signs the consent with its PQ key (proved in steps on Hedera,
+so the AgentAccount's ERC-1271 answers yes), the registration file carries it, and the Namer writes the listing and
+the proof when it registers the name. No contract change.
+
+**Verified at the stop.** `payment-preference` resolves through the Universal Resolver for bob's and alice's names,
+and the buyer reports it.
+
+## Checkpoint 14d — bob pays his own gas
+
+**Goal.** Today our relayer pays the gas for every call bob's AgentAccount makes (channels, closes, PQ checks). The
+Hedera bounty asks for an agent that "keeps running without you topping it up", so bob must cover that from what he
+earns.
+
+**Decided (2026-12-05), no contract change.** A PQ-signed action costs ~3 HBAR (~$0.13), so bob can't afford to
+repay with his own relayed transfers. bob approves the relayer once for a capped USDC allowance. The relayer meters
+every transaction it sends for him (and the facilitator meters its `exact` fees), then collects the debt with a
+cheap `transferFrom` at the network's HBAR price. The relayer's gas padding drops from 1.5× to 1.25× (Hedera bills
+≥ 80% of the limit), and bob's member channels last 7 days.
+
+**Verified at the stop.** bob's debt is collected in USDC and logged on his HCS topic, and `make margin` shows gas
+as a cost next to inference.
 
 **Goal.** Real money from other teams. Hedera's "Most Profitable Agent" bounty only counts revenue from other people's
 agents, and they need time to find us, so this comes early on purpose.
@@ -350,16 +393,23 @@ posted in the hackathon Discord with free starter credits (you post).
 ## Checkpoint 15 — Policy and pending actions
 
 **Write (together).** A policy in `AgentAccount`: price per call, daily spend, channel cap. A call outside the policy is
-stored as a pending action that expires after 24h. We decide here whether to store it in the contract or use the
-Hedera Schedule Service.
+stored in the contract as a pending action that expires after 24h.
+
+**Decided (2026-12-05).** Unknown calls are held, not refused. Claude drafts, the user reviews. Deployed at checkpoint
+22 with 16 and 17, not before (new accounts mean re-registering bob and alice). Price per call stays off-chain: the
+channel cap bounds every voucher. Guide: [checkpoint-15-guide.md](checkpoints/checkpoint-15-guide.md).
 
 ## Checkpoint 16 — Passkey approve and freeze
 
 **Understand first.** A passkey uses P-256, which a quantum computer could break. So a passkey can only make limits
 stricter, co-sign an action, or freeze the agent. It can never move money alone.
 
-**Write (together).** OpenZeppelin `WebAuthn` checks (~390k gas each). `approve`, `freeze`, and loosening a limit
-(passkey + PQ signature + a waiting period).
+**Write (together).** OpenZeppelin `WebAuthn` checks (~390k gas each). `approve` and `freeze`. Loosening a limit needs
+the passkey and the PQ signature together (no waiting period: cut).
+
+**Decided (2026-12-05).** The guardian is set at creation. Loosening, unfreezing and changing the guardian are signed
+calls that are always held, so they need both keys. The passkey alone approves, rejects, freezes and tightens; each
+signature works once. Approval ~495k gas. Guide: [checkpoint-16-guide.md](checkpoints/checkpoint-16-guide.md).
 
 ---
 
@@ -368,6 +418,9 @@ stricter, co-sign an action, or freeze the agent. It can never move money alone.
 ## Checkpoint 17 — Spot checks, slashing, removing a name
 
 **Write.** Together: `BondManager.slash`. Claude: the spot-checker, which re-runs sampled requests.
+Also together, since the escrow changes anyway: `ChannelEscrow.close` lets the payee claim **less** than the
+voucher (what its receipts show), so a buyer stops paying the unused part of the last hold (checkpoint 14b §4).
+`exact` receipts carry the hash of their payment's transaction id as `channelId`; the spot-checker samples those too.
 
 **Verified at the stop.** A dishonest third provider (`carol`) is caught, loses its bond, and the Namer removes its
 subname and delists it.
@@ -378,17 +431,15 @@ subname and delists it.
 
 Read `frontend/AGENTS.md`, the Next.js docs in `node_modules` and `documents/frontend-design-notes.md` first.
 
-## Checkpoint 18 — Directory
+## Checkpoint 18 — The app (was 18–20)
 
-Wallet connection, the list of live services with their ENS records, search by capability and price.
+One hosted app, because ENS only accepts a submission with a **live demo link**:
 
-## Checkpoint 19 — Operator dashboard and guardian page
+- **Directory:** live services with their ENS records, searchable by capability and price.
+- **Live demo:** a buyer run from the browser: look up → pay → answer → receipt checked, with HashScan and HCS links.
+- **Guardian page:** passkey sign-up, pending actions, approve, freeze. bob's earnings and costs from HCS.
 
-Register, publish a service, see earnings from HCS. Passkey sign-up, pending actions, approve, freeze.
-
-## Checkpoint 20 — Demo console and hosted deploy
-
-Run a buyer from the browser and show look up → pay → receipt live. Deploy to Vercel.
+Deploy to Vercel. bob's endpoint moves from the tunnel to a stable URL here.
 
 ---
 
@@ -400,12 +451,14 @@ Run a buyer from the browser and show look up → pay → receipt live. Deploy t
 
 ## Checkpoint 22 — Fresh final deploy
 
-Redeploy the audited contracts and run the full demo (`ideas.md`, "Demo flow") on testnet. Fill in
+Redeploy the audited contracts and run the full demo. Operators re-register with an ENSIP-28 consent in their
+registration file, which the Namer writes as `accounts[296]` and its proof (checkpoint 14c). Then run the full demo (`ideas.md`, "Demo flow") on testnet. Fill in
 `documents/deployments.md`.
 
 ## Checkpoint 23 — README and feedback files
 
-`hackathon-readme` skill. Add `FEEDBACK.md` if we enter Bloxchain.
+`hackathon-readme` skill. The README covers what Hedera asks for: setup, architecture, the economic model, and the
+revenue and cost ledger (bob's HCS topic, with HashScan links).
 
 ## Checkpoint 24 — Video and submit
 
@@ -415,7 +468,11 @@ You record. Claude drafts the script and the submission text. You confirm before
 
 ## If something has to be cut
 
-Cut in this order: swarm aliasing (keep the swarm, set records on each member) → dynamic re-pricing → demo console → Hedera Schedule Service → spot-check polish (keep one catch) → the waiting period for
-loosening passkey limits.
+Already cut (2026-12-05): swarm aliasing, the Hedera Schedule Service, the waiting period for loosening passkey
+limits, Bloxchain, Tachi, mainnet, more re-pricing work.
 
-**Never cut:** the PQ wallet, ENS subnames with live records, the paid loop with HCS receipts, outside revenue.
+Next to cut, in this order: the operator parts of the app (keep directory, demo, guardian) → spot-check polish (keep
+one catch) → ENSIP-28 consent (keep ENSIP-31).
+
+**Never cut:** the PQ wallet, ENS subnames with live records, the paid loop with HCS receipts, outside revenue, bob
+paying his own way, the hosted live demo.
