@@ -46,8 +46,8 @@ Rules:
 - [x] 8 — `QueueDirectory` (an ERC-721T agent registry); deploy at 10
 - [x] 9 — `QueueRegistrar` on Sepolia; deploy at 10
 - [x] 10 — The Namer (alice.queue.eth and llama-70b.alice.queue.eth live)
-- [ ] 11 — `ChannelEscrow`
-- [ ] 12 — The provider server
+- [x] 11 — `ChannelEscrow`
+- [x] 12 — The provider server (alice serves llama-3b; `exact` moved to 14)
 - [ ] 13 — The buyer client (full paid loop)
 - [ ] 14 — Bob's swarm subcontracts, outside agents can pay
 - [ ] 15 — Policy and pending actions
@@ -308,15 +308,20 @@ payment to the name the buyer looked up.
 
 ## Checkpoint 12 — The provider server
 
-**Write (Claude).** The x402 402 response offers both `queue-voucher` and Hedera `exact`. The server checks each
-voucher off-chain, runs Ollama, signs a receipt and posts the receipt hash to HCS.
+**Write (Claude).** The x402 402 response offers `queue-voucher`. The server checks each voucher off-chain, runs
+Ollama, signs a receipt and posts the receipt hash to HCS. Hedera `exact` joins the 402 at checkpoint 14, with its own
+facilitator.
+
+**Decided at the start (2026-12-05).** alice serves `llama3.2:3b` as `llama-3b.alice.queue.eth`: 70B doesn't fit a
+16 GB Mac, and the name must say what runs. alice publishes it herself (ERC-8004 `setAgentURI`, signed by her PQ key),
+and the Namer now also follows those updates. `llama-70b` stays listed until pruning (checkpoint 17).
 
 ## Checkpoint 13 — The buyer client
 
 **Write (Claude).** It looks up names, opens a channel through the relayer, signs vouchers and checks receipts.
 
 **Verified at the stop.** The full loop on testnet: look up the name → open → 3 paid calls → receipts on HCS → close.
-Two PQ checks show on HashScan.
+The PQ checks show on HashScan: the buyer's `open`, its last voucher, and the provider's `close` (checkpoint 11 guide §4).
 
 *Fallback:* only if 11–13 are blocked, use the capped ECDSA session key (ARCHITECTURE §9), so the loop still works.
 
@@ -328,7 +333,9 @@ agents, and they need time to find us, so this comes early on purpose.
 **Write (Claude).** `research.bob.queue.eth` is a **swarm** (ARCHITECTURE §6.7): one paid request in, split across
 member services through Queue channels, receipts checked, one answer out, margin kept. Members are subnames, sharing
 the swarm's payment and guardian records through ENSv2 aliasing (`linkToNode`). The swarm is listed in `QueueDirectory`
-like any service. Bob's agent re-prices itself with demand through its record key (EAC, checkpoint 9). An x402 quickstart and the directory,
+like any service. Bob's agent re-prices itself with demand through its record key (EAC, checkpoint 9). The provider's
+402 adds Hedera `exact` for outside x402 clients, through a self-hosted facilitator with its own funded key (check
+whether it can take USDC or only HBAR). An x402 quickstart and the directory,
 posted in the hackathon Discord with free starter credits (you post).
 
 ---
@@ -364,7 +371,7 @@ subname and delists it.
 
 # Stage 6 — The app (Claude writes)
 
-Read `frontend/AGENTS.md` and the Next.js docs in `node_modules` first.
+Read `frontend/AGENTS.md`, the Next.js docs in `node_modules` and `documents/frontend-design-notes.md` first.
 
 ## Checkpoint 18 — Directory
 

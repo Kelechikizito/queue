@@ -137,7 +137,7 @@ flowchart LR
     SPOT -.->|"caught lying: slash + prune name"| BOND
 ```
 
-**Read it as a loop:** look up the name → open a channel (on-chain PQ check #1) → pay per call with vouchers (off-chain, no gas) → close the channel (on-chain PQ check #2) → spot checks keep providers honest.
+**Read it as a loop:** look up the name → open a channel (on-chain PQ check #1) → pay per call with vouchers (off-chain, no gas) → close the channel (on-chain PQ checks of the buyer's last voucher and the provider's call) → spot checks keep providers honest.
 
 ### 5.1 End-to-end lifecycle
 
@@ -312,7 +312,7 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 | `SlhDsaStepVerifier.sol` | SLH-DSA-SHA2-128s verification (hash code from Quantum Smart Wallet, MIT), **split across transactions**: Hedera caps the SHA-256 work in one transaction at ~4,000 blocks and a check needs 4,000–7,900. `start` + `resume` (usually 2 transactions, rarely 3) end in `isVerified(pk, ctx, message) = true`. Live test: 671,604 + 631,541 gas. |
 | `AgentAccount.sol` | The quantum-safe wallet. Stores the 32-byte PQ public key, a nonce, a `guardian` (P-256 public key) and a `policy`. `execute(target, value, data, nonce, slhSig)` verifies the PQ signature over `keccak(chainId, this, nonce, target, value, data)`, then: if the call is within policy, runs it; otherwise stores it as a **pending action**. `approve(actionId, webauthnSig)` runs a pending action once the guardian signs. `freeze()` (guardian) stops all calls. `setPolicy` needs the guardian to tighten limits and guardian + PQ signature + timelock to loosen them. Associates the HTS tokens it holds (USDC). |
 | `AgentFactory.sol` | Deploys `AgentAccount`s with CREATE2 (each account registers **itself** in the live ERC-8004 `IdentityRegistry` from its constructor, so it is the entry's owner and `agentWallet`), takes the operator's bond into `BondManager`, emits `OperatorCreated` for the Namer. |
-| `ChannelEscrow.sol` | `open(serviceNode, payee, amount)`: buyer deposits USDC; refuses services not listed in `QueueDirectory`. `close(channelId, voucher, slhSig)`: provider redeems the **latest** cumulative voucher, one SLH-DSA verification, pays payee minus the protocol fee. `timeout(channelId)`: buyer reclaims after expiry if the provider never closes. Associates USDC (`0.0.429274` on testnet) in its constructor through the HTS precompile. |
+| `ChannelEscrow.sol` | `open(serviceNode, payee, amount, duration)`: the caller (buyer) deposits USDC for 1 hour to 30 days; refuses services not listed in `QueueDirectory` and any `payee` other than the one it lists. `close(channelId, cumulativeAmount, signature)`: **only the payee**, before expiry, redeems the **latest** running-total voucher and is paid it (capped at the deposit) minus the protocol fee (kept from `open`, at most 5%); the rest goes back to the buyer. The voucher is EIP-712 (`Voucher(channelId, serviceNode, cumulativeAmount)`), checked with OpenZeppelin `SignatureChecker`: ECDSA for a plain wallet, ERC-1271 for an `AgentAccount`, which answers from its SLH-DSA key (checked in steps under `CTX_ERC1271`). `timeout(channelId)`: after expiry, anyone returns the whole deposit to the buyer. Associates USDC (`0.0.429274` on testnet) in its constructor through the HTS precompile. |
 | `BondManager.sol` | Holds operator bonds. `slash(operator, evidence)` callable by the spot-checker role when a receipt's output hash mismatches a re-run. Slashed funds go partly to the harmed buyer, partly to the treasury. |
 | `QueueDirectory.sol` | Hedera-side mirror of live services, and an **ERC-721T registry** (ERC-8048 agent profile): each listed service is an ERC-721 token held by its operator's `AgentAccount`, with on-chain metadata `context`, `endpoint[x402]`, `endpoint[ens]` (`llama-70b.alice.queue.eth`) and `address[0x0001000002012800]` (the `AgentAccount`). `serviceNode → tokenId`. The service id is the namehash of `endpoint[ens]`, computed on-chain. Tokens can't be transferred (the holder is the payee), and `address[…]` is reserved to the holder. The Namer is the `tokenMetadataAuthority()`; an owner (`Ownable2Step`) can replace it. Delisting burns the token; its records stay as history. Read by `ChannelEscrow` and the frontend. |
 | `P256` / `WebAuthn` (OpenZeppelin) | Passkey signature verification. Hedera has **no P-256 precompile** (RIP-7212 `0x100` is not in its precompile list), so the libraries fall back to Solidity (measured ~390k gas per P-256 check on Hedera testnet; WebAuthn adds a little on top). Only exceptions need it. Pin OpenZeppelin **v5.6.1** (`WebAuthn` first appears in 5.5.0) and compile for Cancun, so the compiler never emits the `clz` opcode Hedera rejects. |
@@ -352,10 +352,10 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 | `payment-preference` (ENSIP-31, **data** record) | operator | ERC-7930 entries, in order: USDC on Hedera testnet `0x00010000020128140000000000000000000000000000000000068cda`, then HBAR `0x0001000002012800` |
 
 ### 6.5 Agent runtime (Node/TS, `agents/`)
-- **Provider server:** HTTP + MCP endpoint behind x402 middleware. Checks each voucher's SLH-DSA signature off-chain, checks the cumulative amount covers the call, serves inference, signs a receipt, posts its hash to HCS. Closes channels when they're idle, nearly full or near expiry.
+- **Provider server** (`agents/src/provider/`): an HTTP endpoint behind x402. Checks each voucher's SLH-DSA signature off-chain, checks the newest voucher covers what's spent plus this call's **hold** (the most it can cost: prompt bytes + chat template + `max_tokens`, at the service's price), serves inference, charges what was really used (never more than the hold), signs a receipt, posts it to HCS. One call at a time per channel. The newest voucher and the spent total are written to disk before each answer. It refuses channels within 15 minutes of expiry, so it has time to close them. Closing is a command today (`close.ts`); closing automatically when idle, nearly full or near expiry comes later.
   - **Two x402 payment options.** Hedera's facilitator only knows the `exact` scheme (a partially signed `TransferTransaction`, one per call); it has no voucher format. So the provider's 402 response lists both in `accepts`:
-    1. `queue-voucher` (our own scheme, `hedera-testnet`): the SLH-DSA voucher from §7.4. The provider is its own facilitator: verify off-chain, settle later via `ChannelEscrow.close`. Used by Queue buyers.
-    2. Hedera `exact` in USDC through a facilitator: for outside agents using a standard x402 client. Not post-quantum; the PQ claim covers the voucher path only.
+    1. `queue-voucher` (our own scheme, `hedera:testnet`): the SLH-DSA voucher from §7.4. The provider is its own facilitator: verify off-chain, settle later via `ChannelEscrow.close`. Used by Queue buyers. Live since checkpoint 12.
+    2. Hedera `exact` through a self-hosted facilitator: for outside agents using a standard x402 client (checkpoint 14). Not post-quantum; the PQ claim covers the voucher path only.
   - Header names follow whatever the Hedera x402 SDK uses (v2: `PAYMENT-REQUIRED` / `PAYMENT-SIGNATURE`; v1: `X-Payment`).
 - **Inference backend:** a local open model (e.g. via Ollama) at temperature 0 and a fixed seed, so spot checks can reproduce outputs. A hosted API can be wrapped too, but can't be spot-checked deterministically.
 - **Buyer client:** resolves names through the Universal Resolver, filters by price and reputation, enforces its own policy, opens channels through the relayer, signs vouchers, verifies receipts.
@@ -420,7 +420,7 @@ token, so one directory lists models and swarms alike. This is the "Most Profita
 4. The Namer lists the operator in `QueueDirectory`.
 
 ### 7.2 Publishing a service
-1. Operator signs (PQ) a request to publish `llama-70b` with endpoint, model hash and price.
+1. Operator adds the service to its registration file and signs (PQ) `IdentityRegistry.setAgentURI` from its `AgentAccount` (`agents/src/operator/publish.ts`). The Namer follows ERC-8004 `URIUpdated` for accounts the factory made (they hold a bond), and only under a name that already pays that account.
 2. The Namer creates `llama-70b.alice.queue.eth` in alice's registry, writes the records, and grants the operator's agent the EAC role to edit `queue.price` and `agent-context`.
 3. The Namer lists the service in `QueueDirectory`.
 
@@ -430,15 +430,15 @@ token, so one directory lists models and swarms alike. This is the "Most Profita
 3. The relayer submits; `AgentAccount` verifies the signature, checks policy, and executes. **On-chain PQ check #1.**
 
 ### 7.4 Per-call inference payment
-1. Buyer sends the request with a voucher in the x402 payment header: `{channelId, serviceNode, cumulativeAmount, nonce}`, signed with SLH-DSA.
+1. Buyer sends the request with a voucher in the x402 payment header: `{channelId, serviceNode, cumulativeAmount}` (EIP-712, domain `Queue ChannelEscrow` v1 on the escrow), signed with SLH-DSA under `CTX_ERC1271`. No nonce is needed: each voucher's running total replaces the last.
 2. Provider verifies the signature off-chain, checks `cumulativeAmount` covers all calls so far, serves the request.
-3. Provider returns the output plus a receipt `{channelId, serviceNode, requestHash, outputHash, modelHash, cumulativeAmount}` signed with SLH-DSA, and posts the receipt hash to its HCS topic.
+3. Provider returns the output plus a receipt `{channelId, serviceNode, requestHash, outputHash, modelHash, cumulativeAmount}`: EIP-712, domain `Queue Receipt` v1 (chain 296, the escrow), signed with SLH-DSA under `queue/receipt/v1`. `requestHash` covers the exact JSON sent to Ollama (returned with the answer, so it can be re-run), `modelHash` is the model's Ollama digest, `cumulativeAmount` is what the channel has spent so far. It posts the receipt to its HCS topic without the 7,856-byte signature (HCS messages stop at 1,024 bytes); the digest ties the two together.
 4. Buyer verifies the receipt against `queue.pq-pubkey` from ENS.
 
 **Latency note:** measured: SLH-DSA-128s signing takes **~1.7 s** (median, `@noble/post-quantum` on an Apple M4); checking takes **~2 ms**. So the provider checks vouchers instantly, but the buyer can't sign one per call without adding 1.7 s to each call. The buyer signs ahead, in the background: each voucher covers the next N calls (a running total a little above what's been used), and the provider extends credit up to the latest voucher. The credit limit bounds the provider's risk. If 1.7 s turns out too slow, the Rust/WASM signer (`rslh`) is the fallback.
 
 ### 7.5 Closing and settlement
-1. Provider calls `ChannelEscrow.close(channelId, latestVoucher, slhSig)` through its own `AgentAccount`. **On-chain PQ check #2.**
+1. The relayer checks the buyer's latest voucher in steps on `SlhDsaStepVerifier` (the buyer's key, `CTX_ERC1271`); then the provider calls `ChannelEscrow.close(channelId, cumulativeAmount, "")` through its own `AgentAccount`, and the escrow asks the buyer's account through ERC-1271. **On-chain PQ checks #2 (voucher) and #3 (the provider's call).**
 2. Escrow pays the provider's `AgentAccount`, minus the protocol fee to the treasury, and refunds the remainder to the buyer.
 3. Both agents append the settlement to their HCS ledgers. The transaction is on HashScan.
 4. If the provider never closes, the buyer calls `timeout` after expiry and gets the deposit back.

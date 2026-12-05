@@ -16,8 +16,15 @@ Explorer: `https://hashscan.io/testnet/transaction/<tx hash>` · Mirror node: `h
 | `AgentFactory` (min bond 1 USDC) | `0x198ECb0773E1e56411577596dD88D41D617206B0` | `0.0.11735605` | `0x9984ce674d4fc48a2243521c4b2d5689440b724d06b0dd7dee8a7e0556f1bc0f` | 10 |
 | `BondManager` (made by the factory; USDC linked) | `0x98aB1Ec558274fA9cBaD341ae381A17360a23a7C` | `0.0.11735606` | same tx | 10 |
 | `QueueDirectory` (owner: deployer, authority: Namer `0x2409…Bd29`) | `0x15e7eaEa79ae38f93A2F869ED3811BCAd1aC0723` | `0.0.11735571` | `0x683d6f9849631cf409797b0cd93e3d1845c0c773afc61b700aca24550f454610` | 10 |
+| `ChannelEscrow` (owner + treasury: deployer, fee 1%, USDC linked) | `0x4c109B711E59fa9ca08591873AC1469B0329DAd9` | `0.0.11737066` | `0x6739eedc8115bff2639727148f36fb7ca4c6330698b9ef57dc93053970fd8d2a` (2.06M gas) | 11 |
 
 Deployer: `queue-hedera-portal` `0x87e388c48d5979c844f3db2e0d5014d0f2d755bf` (`0.0.11718963`).
+
+**HCS topics.**
+
+| Topic | For | Submit key | Checkpoint |
+|---|---|---|---|
+| [`0.0.11740177`](https://hashscan.io/testnet/topic/0.0.11740177) | llama-3b.alice.queue.eth receipts | relayer `0.0.11734045` | 12 |
 
 **alice signs up (checkpoint 10).**
 
@@ -28,6 +35,17 @@ Deployer: `queue-hedera-portal` `0x87e388c48d5979c844f3db2e0d5014d0f2d755bf` (`0
 | Approve the BondManager for 1 USDC | `0x88606d9f0908af52a97e352e27c9b5a7a684f4938b40ce0cd53a0e0a0f8ae487` | |
 | `AgentFactory.create`: account + USDC link + ERC-8004 #285 + bond | `0xac84036d624b47dd5d9f4385a052d1b2b87c44fd4835b8967147b170cb23e429` | 2,069,575 gas (node estimate 2.19M) |
 | Namer: `QueueDirectory.list` llama-70b.alice.queue.eth → token #1 | `0x8cc9b3c56152aaf8310aa6da9b58b73f8f7f549c82780a18166f17bb6905a4ba` | 333,046 gas |
+
+**alice publishes llama-3b (checkpoint 12).** Her PQ key signs `IdentityRegistry.setAgentURI(285, …)`; the Namer
+follows the `URIUpdated` event.
+
+| What | Tx | Result |
+|---|---|---|
+| Signature step 1 (4 layers, 2,589 blocks) | `0xd00a2fb9c6e2441a6dbb5fe84aca789c04879923be7544a95c94c9b589abdff8` | `Stepped`, gas 851,776 |
+| Signature step 2 (3 layers, 1,647 blocks) | `0xc6e5d9b80f48bb39242e481e790558be7b16cc27eff65d34467a0bba2a21e93b` | **`Verified`**, gas 478,212 |
+| `execute`: `setAgentURI` (alice's nonce 0) | `0x25082ff53b71e19127dec5a323a5e82e0d377c8de3b87578b5576572e1aca9a0` | file now lists llama-70b, llama-3b; gas 404,745 |
+| Namer: `QueueDirectory.list` llama-3b.alice.queue.eth → token #2 | `0x9b765161a92802ff44b93c0612d281e0128843e16802f1fb2cab4722844ca31f` | |
+| Namer: `registerService` llama-3b on Sepolia (incl. `queue.hcs-topic` 0.0.11740177) | `0x50e4a8059214216ae0ff75ba46a8cc9b11a338b6964b0f005d79594e99bbd292` | |
 
 Minimum gas price was 2,100 gwei on 2026-12-05 (1,900 the day before); the Makefile sends 2,500.
 
