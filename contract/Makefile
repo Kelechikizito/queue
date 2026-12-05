@@ -39,6 +39,12 @@ MIN_BOND          := 1000000
 FACTORY       ?= 0x198ECb0773E1e56411577596dD88D41D617206B0
 BOND_MANAGER  ?= 0x98aB1Ec558274fA9cBaD341ae381A17360a23a7C
 DIRECTORY     ?= 0x15e7eaEa79ae38f93A2F869ED3811BCAd1aC0723
+ESCROW        ?= 0x4c109B711E59fa9ca08591873AC1469B0329DAd9
+
+# ChannelEscrow's protocol fee (basis points; 100 = 1%) and where it goes. The treasury must be able to hold USDC:
+# the deployer linked it at checkpoint 10 (make associate-usdc).
+FEE_BPS       ?= 100
+TREASURY      ?= $(HEDERA_SENDER)
 
 # Sepolia, live since checkpoint 10.
 REGISTRAR     ?= 0x284BFa7c48B6C556c0084881965Bfff0837423B6
@@ -128,6 +134,11 @@ deploy-factory: ## Deploy AgentFactory (+ its BondManager, which links USDC)
 .PHONY: deploy-directory
 deploy-directory: ## Deploy QueueDirectory (owner: HEDERA_SENDER, authority: NAMER)
 	NAMER=$(NAMER) forge script script/deployment/DeployQueueDirectory.s.sol $(HEDERA_SCRIPT)
+
+.PHONY: deploy-escrow
+deploy-escrow: ## Deploy ChannelEscrow (owner: HEDERA_SENDER; pays services QueueDirectory lists; links USDC)
+	forge create src/ChannelEscrow.sol:ChannelEscrow $(HEDERA_SEND) --broadcast --gas-limit 3000000 \
+		--constructor-args $(HEDERA_SENDER) $(USDC) $(DIRECTORY) $(TREASURY) $(FEE_BPS)
 
 .PHONY: bond-manager
 bond-manager: check-FACTORY ## Print the factory's BondManager address
