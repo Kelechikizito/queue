@@ -80,5 +80,6 @@ export function serviceRecords(
   ];
   if (svc.model) calls.push(text(name, 'queue.model', svc.model));
   if (svc.price) calls.push(text(name, 'queue.price', svc.price));
+  if (svc.hcsTopic) calls.push(text(name, 'queue.hcs-topic', svc.hcsTopic));
   return calls;
 }

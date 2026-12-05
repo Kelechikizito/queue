@@ -1,10 +1,12 @@
-// The Namer: mirrors Hedera into ENS. For every OperatorCreated on the AgentFactory it
+// The Namer: mirrors Hedera into ENS. For every OperatorCreated on the AgentFactory, and every later
+// URIUpdated in ERC-8004 by an account the factory made (one that holds a bond), it
 //   1. reads the operator's registration file from the agentURI in the event (a data: URI, on-chain)
 //   2. registers <label>.queue.eth on Sepolia through QueueRegistrar, with its first records
 //   3. for each service: lists it in QueueDirectory on Hedera (mints its ERC-721T token), then registers
 //      <service>.<label>.queue.eth with its records, including the ENSIP-25 link to that token
 //
-// Every step checks the chain first and skips what is already done, so a crash or rerun is safe.
+// Every step checks the chain first and skips what is already done, so a crash or rerun is safe. An update can
+// add services; it never renames the operator or removes a service (pruning is checkpoint 17).
 // Its key (agents/.keys/namer.json) pays gas on both chains and can only name, list and prune.
 //
 //   cd agents && SEPOLIA_RPC_URL=… node src/namer/namer.ts [--once]
@@ -32,13 +34,21 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { hederaTestnet, sepolia } from 'viem/chains';
 
 import { loadNamerKey } from '../keys.ts';
-import { DIRECTORY, FACTORY, FACTORY_DEPLOY_BLOCK, LOG_CHUNK, PARENT, REGISTRAR } from './config.ts';
+import { resolveHederaAddress } from '../ens/hederaAddress.ts';
+import { BOND_MANAGER, DIRECTORY, FACTORY, FACTORY_DEPLOY_BLOCK, IDENTITY_REGISTRY, LOG_CHUNK, PARENT, REGISTRAR } from './config.ts';
 import { operatorRecords, serviceRecords } from './records.ts';
 import { parseAgentUri } from './registration.ts';
 
 const operatorCreated = parseAbiItem(
   'event OperatorCreated(address indexed operator, address indexed account, uint256 indexed agentId, bytes pk, uint256 bond, string agentURI)',
 );
+
+/** ERC-8004: the owner of an agent entry changed its registration file. */
+const uriUpdated = parseAbiItem('event URIUpdated(uint256 indexed agentId, string newURI, address indexed updatedBy)');
+
+const identityAbi = parseAbi(['function ownerOf(uint256 agentId) view returns (address)']);
+const bondAbi = parseAbi(['function bondOf(address account) view returns (uint256)']);
+const accountAbi = parseAbi(['function publicKey() view returns (bytes)']);
 
 const directoryAbi = parseAbi([
   'function list(string ensName, address account, string context, string x402Endpoint) returns (uint256)',
@@ -101,14 +111,14 @@ async function send(c: Chain, address: Address, abi: Abi, functionName: string, 
 
 const min = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 
-type Created = { operator: Address; account: Address; agentId: bigint; pk: Hex; agentURI: string; tx: Hash };
+type Created = { event: 'OperatorCreated' | 'URIUpdated'; account: Address; agentId: bigint; pk: Hex; agentURI: string; tx: Hash };
 
 /** Names one operator and its services. Idempotent: each step is skipped if the chain shows it done. */
 export async function handle(h: Chain, s: Chain, e: Created, log = console.log): Promise<void> {
   const reg = parseAgentUri(e.agentURI);
   const { label, ensOwner, recordKey, services } = reg.queue;
   const operatorName = `${label}.${PARENT}`;
-  log(`OperatorCreated ${e.tx}: ${operatorName} → account ${e.account}, ERC-8004 #${e.agentId}`);
+  log(`${e.event} ${e.tx}: ${operatorName} → account ${e.account}, ERC-8004 #${e.agentId}`);
 
   const op = (await s.client.readContract({ address: REGISTRAR, abi: registrarAbi, functionName: 'operatorOf', args: [label] })) as {
     registry: Address;
@@ -118,8 +128,14 @@ export async function handle(h: Chain, s: Chain, e: Created, log = console.log):
     const tx = await send(s, REGISTRAR, registrarAbi, 'registerOperator', [label, ensOwner, recordKey, records]);
     log(`  named ${operatorName}: ${tx}`);
   } else {
-    // A label is first come, first served; a later operator asking for it is not renamed.
-    log(`  ${operatorName} already exists, not renaming`);
+    // A label is first come, first served. Services go under it only if the name pays this same account,
+    // so nobody can list services under someone else's name.
+    const owner = await resolveHederaAddress(s.client, operatorName);
+    if (owner?.toLowerCase() !== e.account.toLowerCase()) {
+      log(`  ${operatorName} belongs to ${owner}, not ${e.account}: skipped`);
+      return;
+    }
+    log(`  ${operatorName} already named`);
   }
   const { registry } = (await s.client.readContract({ address: REGISTRAR, abi: registrarAbi, functionName: 'operatorOf', args: [label] })) as {
     registry: Address;
@@ -157,16 +173,38 @@ function saveCursor(nextBlock: bigint): void {
   writeFileSync(STATE, JSON.stringify({ nextBlock: nextBlock.toString() }, null, 2) + '\n');
 }
 
-/** Reads OperatorCreated from the cursor to the head, in chunks Hashio accepts, and names each operator. */
+/** An ERC-8004 update, if it comes from an account the factory made: only those hold a bond. Else null. */
+async function fromUpdate(h: Chain, agentId: bigint, agentURI: string, tx: Hash): Promise<Created | null> {
+  const account = await h.client.readContract({ address: IDENTITY_REGISTRY, abi: identityAbi, functionName: 'ownerOf', args: [agentId] });
+  const bond = await h.client.readContract({ address: BOND_MANAGER, abi: bondAbi, functionName: 'bondOf', args: [account] });
+  if (bond === 0n) return null;
+  const pk = await h.client.readContract({ address: account, abi: accountAbi, functionName: 'publicKey' });
+  return { event: 'URIUpdated', account, agentId, pk, agentURI, tx };
+}
+
+/** Reads both events from the cursor to the head, in chunks Hashio accepts, and names each operator in order. */
 async function catchUp(h: Chain, s: Chain): Promise<void> {
   const head = await h.client.getBlockNumber();
   for (let from = loadCursor(); from <= head; from += LOG_CHUNK) {
     const to = from + LOG_CHUNK - 1n > head ? head : from + LOG_CHUNK - 1n;
-    const logs = await h.client.getLogs({ address: FACTORY, event: operatorCreated, fromBlock: from, toBlock: to });
+    const [created, updated] = await Promise.all([
+      h.client.getLogs({ address: FACTORY, event: operatorCreated, fromBlock: from, toBlock: to }),
+      h.client.getLogs({ address: IDENTITY_REGISTRY, event: uriUpdated, fromBlock: from, toBlock: to }),
+    ]);
+    const logs = [...created, ...updated].sort((a, b) =>
+      a.blockNumber === b.blockNumber ? a.logIndex! - b.logIndex! : a.blockNumber! < b.blockNumber! ? -1 : 1,
+    );
     for (const l of logs) {
-      const a = l.args as { operator: Address; account: Address; agentId: bigint; pk: Hex; agentURI: string };
       try {
-        await handle(h, s, { ...a, tx: l.transactionHash! });
+        let e: Created | null;
+        if (l.eventName === 'OperatorCreated') {
+          const a = l.args as { account: Address; agentId: bigint; pk: Hex; agentURI: string };
+          e = { event: 'OperatorCreated', ...a, tx: l.transactionHash! };
+        } else {
+          const a = l.args as { agentId: bigint; newURI: string };
+          e = await fromUpdate(h, a.agentId, a.newURI, l.transactionHash!);
+        }
+        if (e) await handle(h, s, e);
       } catch (err) {
         // A bad registration file must not stop everyone else from being named.
         console.error(`  skipped ${l.transactionHash}: ${(err as Error).message.split('\n')[0]}`);
@@ -178,7 +216,7 @@ async function catchUp(h: Chain, s: Chain): Promise<void> {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { hedera, sepolia: sep } = chains();
-  console.log(`Namer ${hedera.wallet.account!.address}: watching AgentFactory ${FACTORY} from block ${loadCursor()}`);
+  console.log(`Namer ${hedera.wallet.account!.address}: watching AgentFactory ${FACTORY} and ERC-8004 from block ${loadCursor()}`);
   await catchUp(hedera, sep);
   if (!process.argv.includes('--once')) {
     for (;;) {

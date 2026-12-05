@@ -83,16 +83,45 @@ export async function relay(
   if (onChain !== toHex(message)) throw new Error(`message mismatch: use the account's EVM address, not ${account}`);
   const t = performance.now();
   const sig = sign(message, agent.secretKey, CTX_EXECUTE);
-  const plan = planSteps(agent.publicKey, message, CTX_EXECUTE, sig);
-  log(`signed nonce ${nonce} in ${(performance.now() - t).toFixed(0)} ms; ${plan.steps.length} steps: ${plan.steps.map((s) => `${s.layers} layers/${s.blocks} blocks`).join(', ')}`);
+  log(`signed nonce ${nonce} in ${(performance.now() - t).toFixed(0)} ms`);
+  const steps = await proveInSteps(publicClient, wallet, agent.publicKey, message, CTX_EXECUTE, sig, log);
+
+  const execute = await send(publicClient, wallet, account, accountAbi, 'execute', [call.target, call.value, call.data, nonce]);
+  const receipt = await publicClient.waitForTransactionReceipt({ hash: execute, timeout: 120_000 });
+  if (receipt.status !== 'success') throw new Error(`execute reverted: ${execute}`);
+  log(`execute: ${execute} (gas ${receipt.gasUsed})`);
+  return { steps, execute, nonce };
+}
+
+/**
+ * Checks `sig` (by `pk`, over `message`, under `ctx`) on SlhDsaStepVerifier in as many transactions as Hedera's
+ * SHA-256 cap needs, until `isVerified` is true. Anyone may send the steps: the relayer pays the gas.
+ * Skips everything if the verifier already has the answer.
+ */
+export async function proveInSteps(
+  publicClient: PublicClient,
+  wallet: WalletClient,
+  pk: Uint8Array,
+  message: Uint8Array,
+  ctx: Uint8Array,
+  sig: Uint8Array,
+  log: (line: string) => void = console.log,
+): Promise<Hash[]> {
+  const done = await publicClient.readContract({ address: VERIFIER, abi: verifierAbi, functionName: 'isVerified', args: [toHex(pk), toHex(ctx), toHex(message)] });
+  if (done) {
+    log('signature already verified on-chain');
+    return [];
+  }
+  const plan = planSteps(pk, message, ctx, sig);
+  log(`${plan.steps.length} steps: ${plan.steps.map((s) => `${s.layers} layers/${s.blocks} blocks`).join(', ')}`);
 
   const steps: Hash[] = [];
   let jobId: Hex | undefined;
   for (const [i, step] of plan.steps.entries()) {
     const hash =
       i === 0
-        ? await send(publicClient, wallet, VERIFIER, verifierAbi, 'start', [pk, toHex(message), toHex(CTX_EXECUTE), toHex(step.bytes), step.layers])
-        : await send(publicClient, wallet, VERIFIER, verifierAbi, 'resume', [jobId!, pk, toHex(step.bytes), step.layers]);
+        ? await send(publicClient, wallet, VERIFIER, verifierAbi, 'start', [toHex(pk), toHex(message), toHex(ctx), toHex(step.bytes), step.layers])
+        : await send(publicClient, wallet, VERIFIER, verifierAbi, 'resume', [jobId!, toHex(pk), toHex(step.bytes), step.layers]);
     const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 120_000 });
     if (receipt.status !== 'success') throw new Error(`step ${i + 1} reverted: ${hash}`);
     const events = receipt.logs
@@ -103,12 +132,7 @@ export async function relay(
     steps.push(hash);
     log(`step ${i + 1}/${plan.steps.length}: ${hash} (gas ${receipt.gasUsed})${events.some((e) => e.eventName === 'Verified') ? ' → Verified' : ''}`);
   }
-
-  const execute = await send(publicClient, wallet, account, accountAbi, 'execute', [call.target, call.value, call.data, nonce]);
-  const receipt = await publicClient.waitForTransactionReceipt({ hash: execute, timeout: 120_000 });
-  if (receipt.status !== 'success') throw new Error(`execute reverted: ${execute}`);
-  log(`execute: ${execute} (gas ${receipt.gasUsed})`);
-  return { steps, execute, nonce };
+  return steps;
 }
 
 /** Simulates first (so a revert shows its reason), then sends with 1.5x the estimated gas. */

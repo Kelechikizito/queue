@@ -9,6 +9,7 @@
     "bench": "node src/pq/bench.ts"
   },
   "dependencies": {
+    "@hiero-ledger/sdk": "2.91.0",
     "@noble/hashes": "2.4.0",
     "@noble/post-quantum": "0.7.1",
     "viem": "2.58.10"

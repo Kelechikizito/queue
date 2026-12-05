@@ -6,6 +6,7 @@ import type { Address } from 'viem';
 export const FACTORY: Address = '0x198ECb0773E1e56411577596dD88D41D617206B0';
 export const FACTORY_DEPLOY_BLOCK = 43_937_134n;
 export const DIRECTORY: Address = '0x15e7eaEa79ae38f93A2F869ED3811BCAd1aC0723';
+export const BOND_MANAGER: Address = '0x98aB1Ec558274fA9cBaD341ae381A17360a23a7C';
 export const IDENTITY_REGISTRY: Address = '0x8004A818BFB912233c491871b3d84c89A494BD9e';
 export const HEDERA_CHAIN_ID = 296n;
 

@@ -49,6 +49,11 @@ TREASURY      ?= $(HEDERA_SENDER)
 # Sepolia, live since checkpoint 10.
 REGISTRAR     ?= 0x284BFa7c48B6C556c0084881965Bfff0837423B6
 
+# The operator and service the provider targets run (agents/registrations/$(AGENT).json).
+AGENT         ?= alice
+AGENT_ACCOUNT ?= 0x02B6cC30dF2e3d1F3A64f5C220e958542706069E
+SERVICE       ?= llama-3b
+
 # The minimum gas price follows the HBAR price (1,900 gwei on 2026-12-04, 2,100 on 2026-12-05); 2500gwei leaves room.
 # If a send fails with "below configured minimum gas price", raise it: make associate-usdc HEDERA_GAS=3000gwei
 # Hedera charges at least 80% of the gas limit, so the scripts pad estimates by 30%, not 100%.
@@ -186,6 +191,24 @@ namer: ## Run the Namer: watch AgentFactory, name operators on Sepolia, list ser
 .PHONY: namer-once
 namer-once: ## Run the Namer once over every event so far, then stop
 	cd ../agents && node src/namer/namer.ts --once
+
+##@ The provider (agents/src/provider, agents/src/operator)
+
+.PHONY: create-topic
+create-topic: ## Create SERVICE's HCS receipt topic (the relayer pays); put the id in its hcsTopic
+	cd ../agents && node src/provider/createTopic.ts $(SERVICE).$(AGENT).queue.eth
+
+.PHONY: publish-agent
+publish-agent: ## Publish AGENT's registration file to ERC-8004, signed by its PQ key (then make namer-once)
+	cd ../agents && node src/operator/publish.ts $(AGENT) $(AGENT_ACCOUNT)
+
+.PHONY: provider
+provider: ## Run SERVICE's provider server (needs Ollama running with its model pulled)
+	cd ../agents && node src/provider/main.ts $(AGENT) $(SERVICE)
+
+.PHONY: close-channel
+close-channel: check-CHANNEL ## Settle CHANNEL with the newest voucher SERVICE holds
+	cd ../agents && node src/provider/close.ts $(AGENT) $(SERVICE) $(CHANNEL)
 
 ##@ Interactions: Sepolia
 

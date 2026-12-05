@@ -62,3 +62,12 @@ test('records are only the setters QueueRegistrar accepts, on the right name', (
   }
   assert.equal(calls.length, 6 + 5);
 });
+
+test('a service with an HCS topic gets a queue.hcs-topic record; a bad topic id is refused', () => {
+  const svc = { ...reg.queue.services[0], hcsTopic: '0.0.7012345' };
+  const calls = serviceRecords('llama-70b.alice.queue.eth', svc, '0x8426E7A67F2a3fc42cB3aC522CF1bd5ae9eB4757', '0x15e7eaEa79ae38f93A2F869ED3811BCAd1aC0723', 1n);
+  const topic = calls.map((data) => decodeFunctionData({ abi: resolverAbi, data })).find((c) => c.args[1] === 'queue.hcs-topic');
+  assert.equal(topic?.args[2], '0.0.7012345');
+  const bad = { ...reg, queue: { ...reg.queue, services: [{ ...svc, hcsTopic: '7012345' }] } };
+  assert.throws(() => validate(bad), /hcsTopic/);
+});

@@ -19,6 +19,8 @@ export type ServiceSpec = {
   x402: string;
   model?: string;
   price?: string;
+  /** The HCS topic its receipts are posted to, e.g. 0.0.123456. */
+  hcsTopic?: string;
 };
 
 export type Registration = {
@@ -64,6 +66,7 @@ export function validate(raw: unknown): Registration {
     if (seen.has(s.label)) throw new Error(`service listed twice: ${s.label}`);
     seen.add(s.label);
     if (typeof s.context !== 'string' || typeof s.x402 !== 'string') throw new Error(`${s.label}: context and x402 are required`);
+    if (s.hcsTopic !== undefined && !/^0\.0\.\d+$/.test(s.hcsTopic)) throw new Error(`${s.label}: hcsTopic must look like 0.0.123`);
   }
   return { ...r, queue: { ...q, ensOwner: getAddress(q.ensOwner), recordKey: getAddress(q.recordKey) } };
 }
