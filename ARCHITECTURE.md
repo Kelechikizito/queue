@@ -566,7 +566,8 @@ token, so one directory lists models and swarms alike. This is the "Most Profita
   - Roles (`PermissionedResolverLib`): `ROLE_SET_ADDRESS` bit 0, `ROLE_SET_TEXT` 4, `ROLE_SET_CONTENTHASH` 8, `ROLE_SET_ABI` 12, `ROLE_SET_INTERFACE` 16, `ROLE_SET_NAME` 20, `ROLE_SET_DATA` 24, `ROLE_LINK` 28, `ROLE_CAN_NAME` 120, `ROLE_UPGRADE` 124; each `_ADMIN` is the same bit `<< 128`.
   - Per-key resource = `keccak256(key)` for text/data, `keccak256(abi.encodePacked(coinType))` for addresses. The name is **not** part of the check, which is why each operator gets its own resolver (§6.3). Contenthash, name and link only take root roles.
   - Source: `ensdomains/contracts-v2@07e55a0`, `contracts/src/resolver/PermissionedResolver.sol` and `libraries/PermissionedResolverLib.sol`.
-- [~] viem resolves `addr` with coinType 2147483944 end to end.
+- [x] viem resolves `addr` with coinType 2147483944 end to end.
+  - Done at checkpoint 10: `alice.queue.eth` and `llama-70b.alice.queue.eth` resolve in viem to alice's `AgentAccount` `0x02B6…069E` (`node src/ens/checkResolve.ts …`).
   - viem 2.58.10's built-in Sepolia Universal Resolver `0xeeee…eeee` is ENSv2's `UpgradableUniversalResolverProxy` (implementation `0x6d80…e6F1`, the `ManagedUniversalResolverProxy`), so no custom address is needed. `toCoinType(296)` = 2147483944. `agents/src/ens/hederaAddress.ts` looks up `queue.eth` cleanly: no resolver yet, so `null`.
   - **The end-to-end part waits for our resolver** (checkpoint 9). It becomes part of checkpoint 10's stop: `node src/ens/checkResolve.ts alice.queue.eth` must print the `AgentAccount` address.
 - [x] ENSIP-25/26/28/31 record keys unchanged (all drafts).

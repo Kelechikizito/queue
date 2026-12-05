@@ -45,7 +45,7 @@ Rules:
 - [x] 7 — `AgentFactory` + `BondManager` (bond part); tests reorganised (unit / fuzz / integration); live deploy at 10
 - [x] 8 — `QueueDirectory` (an ERC-721T agent registry); deploy at 10
 - [x] 9 — `QueueRegistrar` on Sepolia; deploy at 10
-- [ ] 10 — The Namer
+- [x] 10 — The Namer (alice.queue.eth and llama-70b.alice.queue.eth live)
 - [ ] 11 — `ChannelEscrow`
 - [ ] 12 — The provider server
 - [ ] 13 — The buyer client (full paid loop)
