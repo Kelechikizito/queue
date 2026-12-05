@@ -70,7 +70,9 @@ export const ollama: Infer = async (request) => {
 
 /** The model's sha256 digest in Ollama, as bytes32: the receipt's `modelHash`. Throws if it isn't pulled. */
 export async function modelHash(model: string): Promise<Hex> {
-  const res = await fetch(`${OLLAMA_URL}/api/tags`);
+  const res = await fetch(`${OLLAMA_URL}/api/tags`).catch(() => {
+    throw new Error(`Ollama isn't running at ${OLLAMA_URL}: start it with \`ollama serve\` in its own terminal`);
+  });
   if (!res.ok) throw new Error(`ollama ${res.status}: is it running? (ollama serve)`);
   const { models } = (await res.json()) as { models: { name: string; digest: string }[] };
   const found = models.find((m) => m.name === model);
