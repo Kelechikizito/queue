@@ -59,7 +59,8 @@ contract PasskeyApprovalTest is Test {
             IIdentityRegistry(address(new MockIdentityRegistry())),
             address(usdc),
             address(escrow),
-            1e6
+            1e6,
+            address(this)
         );
 
         // bob's operator creates his agent with the Makefile's default policy and a passkey

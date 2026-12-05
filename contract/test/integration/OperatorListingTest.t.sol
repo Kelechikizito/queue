@@ -50,7 +50,8 @@ contract OperatorListingTest is Test {
             IIdentityRegistry(address(registry)),
             address(usdc),
             makeAddr("escrow"),
-            1e6
+            1e6,
+            address(this)
         );
         directory = new QueueDirectory(makeAddr("owner"), namer);
 

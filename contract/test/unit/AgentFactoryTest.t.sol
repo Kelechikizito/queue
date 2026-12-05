@@ -8,6 +8,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {AgentAccount} from "src/AgentAccount.sol";
 import {AgentFactory} from "src/AgentFactory.sol";
 import {BondManager} from "src/BondManager.sol";
+import {ChannelEscrow} from "src/ChannelEscrow.sol";
 import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
 import {IIdentityRegistry} from "src/interfaces/IIdentityRegistry.sol";
 import {MockHts, MockStepVerifier} from "test/utils/AccountMocks.sol";
@@ -55,7 +56,8 @@ contract AgentFactoryTest is Test {
             IIdentityRegistry(address(registry)),
             address(usdc),
             makeAddr("escrow"),
-            MIN_BOND
+            MIN_BOND,
+            address(this)
         );
         bonds = factory.I_BOND_MANAGER();
 
@@ -202,10 +204,12 @@ contract AgentFactoryTest is Test {
         assertEq(bonds.I_MIN_BOND(), MIN_BOND, "wrong minimum");
     }
 
-    function testBondManagerRejectsZeroToken() public {
+    function testBondManagerRejectsZeroTokenOrEscrow() public {
         // ACT / ASSERT
         vm.expectRevert(BondManager.BondManager__ZeroAddress.selector);
-        new BondManager(IERC20(address(0)), MIN_BOND);
+        new BondManager(IERC20(address(0)), MIN_BOND, ChannelEscrow(makeAddr("escrow")), address(this));
+        vm.expectRevert(BondManager.BondManager__ZeroAddress.selector);
+        new BondManager(IERC20(address(usdc)), MIN_BOND, ChannelEscrow(address(0)), address(this));
     }
 
     function testOnlyFactoryCanPostBonds() public {
@@ -226,10 +230,12 @@ contract AgentFactoryTest is Test {
 
         // ACT / ASSERT
         vm.expectRevert(AgentFactory.AgentFactory__ZeroAddress.selector);
-        new AgentFactory(SlhDsaStepVerifier(address(0)), r, address(usdc), makeAddr("escrow"), MIN_BOND);
+        new AgentFactory(SlhDsaStepVerifier(address(0)), r, address(usdc), makeAddr("escrow"), MIN_BOND, address(this));
         vm.expectRevert(AgentFactory.AgentFactory__ZeroAddress.selector);
-        new AgentFactory(v, IIdentityRegistry(address(0)), address(usdc), makeAddr("escrow"), MIN_BOND);
+        new AgentFactory(v, IIdentityRegistry(address(0)), address(usdc), makeAddr("escrow"), MIN_BOND, address(this));
         vm.expectRevert(AgentFactory.AgentFactory__ZeroAddress.selector);
-        new AgentFactory(v, r, address(0), makeAddr("escrow"), MIN_BOND);
+        new AgentFactory(v, r, address(0), makeAddr("escrow"), MIN_BOND, address(this));
+        vm.expectRevert(AgentFactory.AgentFactory__ZeroAddress.selector);
+        new AgentFactory(v, r, address(usdc), address(0), MIN_BOND, address(this));
     }
 }

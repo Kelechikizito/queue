@@ -7,6 +7,7 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 
 import {AgentAccount} from "src/AgentAccount.sol";
 import {BondManager} from "src/BondManager.sol";
+import {ChannelEscrow} from "src/ChannelEscrow.sol";
 import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
 import {IIdentityRegistry} from "src/interfaces/IIdentityRegistry.sol";
 
@@ -67,12 +68,14 @@ contract AgentFactory is ReentrancyGuard {
     /// @param usdc USDC on Hedera; also the bond token.
     /// @param escrow The channel escrow accounts open channels on.
     /// @param minBond Smallest bond accepted, in USDC units (6 decimals).
+    /// @param owner Owns the bond manager: sets its spot-checker.
     constructor(
         SlhDsaStepVerifier verifier,
         IIdentityRegistry identityRegistry,
         address usdc,
         address escrow,
-        uint256 minBond
+        uint256 minBond,
+        address owner
     ) {
         if (
             address(verifier) == address(0) || address(identityRegistry) == address(0) || usdc == address(0)
@@ -84,7 +87,7 @@ contract AgentFactory is ReentrancyGuard {
         I_IDENTITY_REGISTRY = identityRegistry;
         I_USDC = usdc;
         I_ESCROW = escrow;
-        I_BOND_MANAGER = new BondManager(IERC20(usdc), minBond);
+        I_BOND_MANAGER = new BondManager(IERC20(usdc), minBond, ChannelEscrow(escrow), owner);
     }
 
     /*//////////////////////////////////////////////////////////////

@@ -154,8 +154,8 @@ ci: fmt-check sizes test ## Everything a reviewer would run, in order
 
 .PHONY: deploy-factory
 deploy-factory: ## Deploy AgentFactory (+ its BondManager, which links USDC)
-	forge create src/AgentFactory.sol:AgentFactory $(HEDERA_SEND) --broadcast --gas-limit 3500000 \
-		--constructor-args $(STEP_VERIFIER) $(IDENTITY_REGISTRY) $(USDC) $(ESCROW) $(MIN_BOND)
+	forge create src/AgentFactory.sol:AgentFactory $(HEDERA_SEND) --broadcast --gas-limit 9000000 \
+		--constructor-args $(STEP_VERIFIER) $(IDENTITY_REGISTRY) $(USDC) $(ESCROW) $(MIN_BOND) $(HEDERA_SENDER)
 
 .PHONY: deploy-directory
 deploy-directory: ## Deploy QueueDirectory (owner: HEDERA_SENDER, authority: NAMER)

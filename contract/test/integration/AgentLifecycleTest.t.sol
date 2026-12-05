@@ -58,7 +58,7 @@ contract AgentLifecycleTest is Test {
         registry = new MockIdentityRegistry();
         usdc = new MockUsdc();
         factory = new AgentFactory(
-            verifier, IIdentityRegistry(address(registry)), address(usdc), makeAddr("escrow"), MIN_BOND
+            verifier, IIdentityRegistry(address(registry)), address(usdc), makeAddr("escrow"), MIN_BOND, address(this)
         );
         bonds = factory.I_BOND_MANAGER();
 

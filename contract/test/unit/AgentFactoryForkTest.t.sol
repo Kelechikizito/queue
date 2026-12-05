@@ -43,7 +43,7 @@ contract AgentFactoryForkTest is Test {
         vm.store(HTS, bytes32(0), bytes32(uint256(22)));
 
         usdc = new MockUsdc();
-        factory = new AgentFactory(VERIFIER, IDENTITY, address(usdc), makeAddr("escrow"), BOND);
+        factory = new AgentFactory(VERIFIER, IDENTITY, address(usdc), makeAddr("escrow"), BOND, address(this));
 
         usdc.mint(alice, BOND);
         address bonds = address(factory.I_BOND_MANAGER());
