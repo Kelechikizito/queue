@@ -1,26 +1,319 @@
 @import "tailwindcss";
-
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* The design system's values (frontend/DESIGN.md). theme.css holds the same values as a Tailwind @theme, but its
+   spacing tokens (--spacing-4: 4px, --spacing-20: 20px, …) would redefine Tailwind's own spacing scale (mt-4 would
+   become 4px, mt-20 20px), so the values come from variables.css and are mapped below, spacing left as is. */
+@import "../variables.css";
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-grass: var(--color-fresh-grass);
+  --color-cream: var(--color-cream-paper);
+  --color-ink: var(--color-ink-black);
+  --color-white: var(--color-pure-white);
+  --color-sand: var(--color-sandstone);
+  --color-stone: var(--color-stone-gray);
+  --color-mist: var(--color-hairline-mist);
+  --color-sky: var(--color-sky-pop);
+  --color-coral: var(--color-coral-pop);
+  --color-sun: var(--color-sunshine-pop);
+
+  --font-sans: var(--font-body), var(--font-inter);
+  --font-display: var(--font-head);
+
+  --radius-card: var(--radius-cards);
+  --radius-pill: var(--radius-buttons);
+  --radius-chip: var(--radius-small);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@layer base {
+html {
+  background: var(--color-cream-paper);
+  color: var(--color-ink-black);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-body), var(--font-inter);
+  font-size: var(--text-body-lg);
+  line-height: var(--leading-body-lg);
+  font-weight: var(--font-weight-regular);
+}
+
+/* Links carry a stone-gray hairline, not a colour change. */
+a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--color-stone-gray);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+a:hover {
+  text-decoration-color: var(--color-ink-black);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-head);
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ink-black);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+}
+
+@layer components {
+/* Type: the scale from tokens.json. Display stays at 53px or more, as the system asks. */
+.t-display {
+  font-family: var(--font-head);
+  font-size: clamp(var(--text-heading), 7vw, var(--text-heading-lg));
+  line-height: var(--leading-display);
+  letter-spacing: -0.035em;
+  font-weight: var(--font-weight-medium);
+}
+.t-heading-lg {
+  font-family: var(--font-head);
+  font-size: clamp(var(--text-heading), 7vw, var(--text-heading-lg));
+  line-height: var(--leading-display);
+  letter-spacing: -0.035em;
+  font-weight: var(--font-weight-medium);
+}
+.t-heading {
+  font-family: var(--font-head);
+  font-size: var(--text-heading);
+  line-height: var(--leading-heading);
+  letter-spacing: var(--tracking-heading);
+  font-weight: var(--font-weight-medium);
+}
+.t-title {
+  font-family: var(--font-head);
+  font-size: var(--text-heading-sm);
+  line-height: var(--leading-heading-sm);
+  letter-spacing: -0.02em;
+  font-weight: var(--font-weight-medium);
+}
+.t-sub {
+  font-size: var(--text-subheading);
+  line-height: var(--leading-subheading);
+  font-weight: var(--font-weight-medium);
+}
+.t-small {
+  font-size: var(--text-body-sm);
+  line-height: var(--leading-body-sm);
+}
+.prose-width {
+  max-width: 38em;
+}
+
+/* Surfaces: cream canvas, white cards, sandstone recess. No shadows. */
+.card {
+  background: var(--color-pure-white);
+  border-radius: var(--radius-cards);
+  padding: var(--spacing-20) calc(var(--spacing-20) * 2);
+}
+.card-pad {
+  padding: calc(var(--spacing-20) * 2);
+}
+.recess {
+  background: var(--color-sandstone);
+  border-radius: var(--radius-2xl);
+  padding: 0.9rem 1.2rem;
+}
+
+/* Buttons: light pills with one chromatic dot. Coral is kept for the service action (paying for a call). */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: var(--radius-buttons);
+  padding: 11px 11px 11px 20px;
+  font-size: var(--text-body-sm);
+  font-weight: var(--font-weight-medium);
+  background: var(--color-pure-white);
+  color: var(--color-ink-black);
+  border: 1px solid var(--color-ink-black);
+  cursor: pointer;
+}
+.btn::after {
+  content: "";
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  background: var(--dot, var(--color-sky-pop));
+}
+.btn-grass {
+  --dot: var(--color-fresh-grass);
+}
+.btn-coral {
+  --dot: var(--color-coral-pop);
+}
+.btn-action {
+  background: var(--color-coral-pop);
+  border-color: var(--color-coral-pop);
+  color: var(--color-pure-white);
+  --dot: var(--color-pure-white);
+}
+.btn-plain {
+  padding: 11px 20px;
+}
+.btn-plain::after {
+  display: none;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.field {
+  width: 100%;
+  background: var(--color-pure-white);
+  border: 1px solid var(--color-hairline-mist);
+  border-radius: var(--radius-2xl);
+  padding: 0.75rem 1.1rem;
+}
+.field:focus {
+  border-color: var(--color-ink-black);
+  outline: none;
+}
+
+/* Small rounded chips for tags. */
+.chip {
+  display: inline-block;
+  border: 1px solid var(--color-fresh-grass);
+  border-radius: var(--radius-small);
+  padding: 0 0.5rem;
+  font-size: var(--text-body-sm);
+}
+
+/* The receipt: a white card whose lines print in as each check passes. */
+.receipt {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-body-sm);
+  line-height: 1.7;
+}
+.receipt hr {
+  border: 0;
+  border-top: 1.5px dashed var(--color-hairline-mist);
+  margin: 0.85rem 0;
+}
+.receipt-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.receipt-line > :first-child {
+  color: var(--color-stone-gray);
+}
+.receipt-line > :last-child {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.print-in {
+  animation: print 380ms ease-out both;
+}
+@keyframes print {
+  from {
+    clip-path: inset(0 0 100% 0);
+    opacity: 0.2;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .print-in {
+    animation: none;
+  }
+}
+
+/* A step's marker: an outlined circle, filled green once done, ink with a cross if it stopped. */
+.step-dot {
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid var(--color-ink-black);
+  font-size: var(--text-body-sm);
+}
+.step-dot[data-state="done"] {
+  background: var(--color-fresh-grass);
+  border-color: var(--color-fresh-grass);
+}
+.step-dot[data-state="stopped"] {
+  background: var(--color-ink-black);
+  color: var(--color-pure-white);
+}
+
+table.listing {
+  width: 100%;
+  border-collapse: collapse;
+}
+table.listing th {
+  text-align: left;
+  font-weight: var(--font-weight-medium);
+  font-size: var(--text-body-sm);
+  color: var(--color-stone-gray);
+  padding: 0.75rem 1rem 0.75rem 0;
+  border-bottom: 1px solid var(--color-ink-black);
+}
+table.listing td {
+  font-variant-numeric: tabular-nums;
+  padding: 1rem 1rem 1rem 0;
+  border-bottom: 1px solid var(--color-hairline-mist);
+  vertical-align: top;
+}
+table.listing tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Directory: one collapsible card per parent agent. */
+.card.agent {
+  padding: var(--spacing-20) calc(var(--spacing-20) * 1.5);
+}
+.agent-head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 1rem;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.agent-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+.agent-chevron {
+  display: inline-block;
+  font-size: 1.6rem;
+  line-height: 1.4;
+  transition: transform 150ms ease;
+}
+.agent-chevron.is-open {
+  transform: rotate(90deg);
+}
+}
+
+/* The name check's developer steps: closed by default, opened by its summary line. */
+.dev-steps summary {
+  cursor: pointer;
+  list-style: none;
+}
+.dev-steps summary::-webkit-details-marker {
+  display: none;
+}
+.dev-steps summary::before {
+  content: "›";
+  display: inline-block;
+  margin-right: 0.5rem;
+  transition: transform 150ms ease;
+}
+.dev-steps[open] summary::before {
+  transform: rotate(90deg);
 }
