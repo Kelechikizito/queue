@@ -1,0 +1,21 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "alice",
+  "description": "Open-weight models served by alice, paid per call in USDC on Hedera.",
+  "services": [{ "name": "ENS", "endpoint": "alice.queue.eth" }],
+  "active": true,
+  "queue": {
+    "label": "alice",
+    "ensOwner": "0xDBC29E79b2B3b62C015AB598D0bb86681313d90F",
+    "recordKey": "0x039FA57E7217bafe4CcE36d9aACD7089B08B8383",
+    "services": [
+      {
+        "label": "llama-70b",
+        "context": "Llama 3.3 70B Instruct through Ollama, temperature 0, fixed seed, so answers can be spot-checked.",
+        "x402": "http://localhost:4021/x402",
+        "model": "llama3.3:70b",
+        "price": "0.002 USDC / 1k tokens"
+      }
+    ]
+  }
+}

@@ -1,0 +1,189 @@
+// The Namer: mirrors Hedera into ENS. For every OperatorCreated on the AgentFactory it
+//   1. reads the operator's registration file from the agentURI in the event (a data: URI, on-chain)
+//   2. registers <label>.queue.eth on Sepolia through QueueRegistrar, with its first records
+//   3. for each service: lists it in QueueDirectory on Hedera (mints its ERC-721T token), then registers
+//      <service>.<label>.queue.eth with its records, including the ENSIP-25 link to that token
+//
+// Every step checks the chain first and skips what is already done, so a crash or rerun is safe.
+// Its key (agents/.keys/namer.json) pays gas on both chains and can only name, list and prune.
+//
+//   cd agents && SEPOLIA_RPC_URL=… node src/namer/namer.ts [--once]
+
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+
+import {
+  createPublicClient,
+  createWalletClient,
+  http,
+  keccak256,
+  namehash,
+  parseAbi,
+  parseAbiItem,
+  toBytes,
+  zeroAddress,
+  type Abi,
+  type Address,
+  type Hash,
+  type Hex,
+  type PublicClient,
+  type WalletClient,
+} from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { hederaTestnet, sepolia } from 'viem/chains';
+
+import { loadNamerKey } from '../keys.ts';
+import { DIRECTORY, FACTORY, FACTORY_DEPLOY_BLOCK, LOG_CHUNK, PARENT, REGISTRAR } from './config.ts';
+import { operatorRecords, serviceRecords } from './records.ts';
+import { parseAgentUri } from './registration.ts';
+
+const operatorCreated = parseAbiItem(
+  'event OperatorCreated(address indexed operator, address indexed account, uint256 indexed agentId, bytes pk, uint256 bond, string agentURI)',
+);
+
+const directoryAbi = parseAbi([
+  'function list(string ensName, address account, string context, string x402Endpoint) returns (uint256)',
+  'function serviceOf(bytes32 serviceNode) view returns (uint256 tokenId, address account)',
+  'error QueueDirectory__NotNamer()',
+  'error QueueDirectory__AlreadyListed(bytes32 serviceNode, uint256 tokenId)',
+]);
+
+const registrarAbi = parseAbi([
+  'struct Operator { address registry; address resolver; }',
+  'function registerOperator(string label, address owner, address recordKey, bytes[] records) returns (address, address)',
+  'function registerService(string operatorLabel, string serviceLabel, bytes[] records)',
+  'function operatorOf(string label) view returns (Operator)',
+  'error QueueRegistrar__NotNamer()',
+  'error QueueRegistrar__OperatorExists(string label)',
+  'error QueueRegistrar__UnknownOperator(string label)',
+  'error QueueRegistrar__NotARecordSetter(bytes4 selector)',
+  'error QueueRegistrar__ParentExpired()',
+]);
+
+const registryAbi = parseAbi(['function getOwner(uint256 anyId) view returns (address)']);
+
+type Chain = { client: PublicClient; wallet: WalletClient };
+
+const STATE = new URL('../../.keys/namer-state.json', import.meta.url);
+const POLL_MS = 15_000;
+
+function chains(): { hedera: Chain; sepolia: Chain } {
+  const rpc = process.env.SEPOLIA_RPC_URL;
+  if (!rpc) throw new Error('set SEPOLIA_RPC_URL (e.g. set -a; source ../.env; set +a)');
+  const account = privateKeyToAccount(loadNamerKey());
+  const h = http(process.env.HEDERA_RPC_URL ?? 'https://testnet.hashio.io/api', { timeout: 120_000 });
+  const s = http(rpc, { timeout: 120_000 });
+  return {
+    hedera: {
+      client: createPublicClient({ chain: hederaTestnet, transport: h }) as PublicClient,
+      wallet: createWalletClient({ chain: hederaTestnet, transport: h, account }),
+    },
+    sepolia: {
+      client: createPublicClient({ chain: sepolia, transport: s }) as PublicClient,
+      wallet: createWalletClient({ chain: sepolia, transport: s, account }),
+    },
+  };
+}
+
+/** Ethereum's per-transaction gas cap (EIP-7825) is 16,777,216; stay under it. */
+const MAX_GAS = 16_000_000n;
+
+/** Simulates first (a revert shows its reason), then sends with the node's own estimate +50% (capped) and waits.
+ *  The node's estimate, not Foundry's: Sepolia prices new state far higher than Foundry does. */
+async function send(c: Chain, address: Address, abi: Abi, functionName: string, args: readonly unknown[]): Promise<Hash> {
+  const account = c.wallet.account!;
+  await c.client.simulateContract({ address, abi, functionName, args, account } as never);
+  const gas = await c.client.estimateContractGas({ address, abi, functionName, args, account } as never);
+  const hash = await c.wallet.writeContract({ address, abi, functionName, args, account, chain: c.wallet.chain, gas: min((gas * 3n) / 2n, MAX_GAS) } as never);
+  const receipt = await c.client.waitForTransactionReceipt({ hash, timeout: 180_000 });
+  if (receipt.status !== 'success') throw new Error(`${functionName} reverted: ${hash}`);
+  return hash;
+}
+
+const min = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+
+type Created = { operator: Address; account: Address; agentId: bigint; pk: Hex; agentURI: string; tx: Hash };
+
+/** Names one operator and its services. Idempotent: each step is skipped if the chain shows it done. */
+export async function handle(h: Chain, s: Chain, e: Created, log = console.log): Promise<void> {
+  const reg = parseAgentUri(e.agentURI);
+  const { label, ensOwner, recordKey, services } = reg.queue;
+  const operatorName = `${label}.${PARENT}`;
+  log(`OperatorCreated ${e.tx}: ${operatorName} → account ${e.account}, ERC-8004 #${e.agentId}`);
+
+  const op = (await s.client.readContract({ address: REGISTRAR, abi: registrarAbi, functionName: 'operatorOf', args: [label] })) as {
+    registry: Address;
+  };
+  if (op.registry === zeroAddress) {
+    const records = operatorRecords(operatorName, reg, e.account, e.agentId, e.pk);
+    const tx = await send(s, REGISTRAR, registrarAbi, 'registerOperator', [label, ensOwner, recordKey, records]);
+    log(`  named ${operatorName}: ${tx}`);
+  } else {
+    // A label is first come, first served; a later operator asking for it is not renamed.
+    log(`  ${operatorName} already exists, not renaming`);
+  }
+  const { registry } = (await s.client.readContract({ address: REGISTRAR, abi: registrarAbi, functionName: 'operatorOf', args: [label] })) as {
+    registry: Address;
+  };
+
+  for (const svc of services) {
+    const name = `${svc.label}.${operatorName}`;
+    const node = namehash(name);
+    let [tokenId] = (await h.client.readContract({ address: DIRECTORY, abi: directoryAbi, functionName: 'serviceOf', args: [node] })) as [bigint, Address];
+    if (tokenId === 0n) {
+      const tx = await send(h, DIRECTORY, directoryAbi, 'list', [name, e.account, svc.context, svc.x402]);
+      [tokenId] = (await h.client.readContract({ address: DIRECTORY, abi: directoryAbi, functionName: 'serviceOf', args: [node] })) as [bigint, Address];
+      log(`  listed ${name} in QueueDirectory as token #${tokenId}: ${tx}`);
+    }
+    const owner = await s.client.readContract({ address: registry, abi: registryAbi, functionName: 'getOwner', args: [labelId(svc.label)] });
+    if (owner === zeroAddress) {
+      const records = serviceRecords(name, svc, e.account, DIRECTORY, tokenId);
+      const tx = await send(s, REGISTRAR, registrarAbi, 'registerService', [label, svc.label, records]);
+      log(`  named ${name}: ${tx}`);
+    } else {
+      log(`  ${name} already named`);
+    }
+  }
+}
+
+/** A label's id in an ENSv2 registry: its labelhash. */
+const labelId = (label: string): bigint => BigInt(keccak256(toBytes(label)));
+
+function loadCursor(): bigint {
+  if (!existsSync(STATE)) return FACTORY_DEPLOY_BLOCK;
+  return BigInt(JSON.parse(readFileSync(STATE, 'utf8')).nextBlock);
+}
+
+function saveCursor(nextBlock: bigint): void {
+  writeFileSync(STATE, JSON.stringify({ nextBlock: nextBlock.toString() }, null, 2) + '\n');
+}
+
+/** Reads OperatorCreated from the cursor to the head, in chunks Hashio accepts, and names each operator. */
+async function catchUp(h: Chain, s: Chain): Promise<void> {
+  const head = await h.client.getBlockNumber();
+  for (let from = loadCursor(); from <= head; from += LOG_CHUNK) {
+    const to = from + LOG_CHUNK - 1n > head ? head : from + LOG_CHUNK - 1n;
+    const logs = await h.client.getLogs({ address: FACTORY, event: operatorCreated, fromBlock: from, toBlock: to });
+    for (const l of logs) {
+      const a = l.args as { operator: Address; account: Address; agentId: bigint; pk: Hex; agentURI: string };
+      try {
+        await handle(h, s, { ...a, tx: l.transactionHash! });
+      } catch (err) {
+        // A bad registration file must not stop everyone else from being named.
+        console.error(`  skipped ${l.transactionHash}: ${(err as Error).message.split('\n')[0]}`);
+      }
+    }
+    saveCursor(to + 1n);
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const { hedera, sepolia: sep } = chains();
+  console.log(`Namer ${hedera.wallet.account!.address}: watching AgentFactory ${FACTORY} from block ${loadCursor()}`);
+  await catchUp(hedera, sep);
+  if (!process.argv.includes('--once')) {
+    for (;;) {
+      await new Promise((r) => setTimeout(r, POLL_MS));
+      await catchUp(hedera, sep).catch((err) => console.error(`poll failed: ${(err as Error).message.split('\n')[0]}`));
+    }
+  }
+}

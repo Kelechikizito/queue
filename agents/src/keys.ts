@@ -1,6 +1,10 @@
 // Makes (once) and loads the keys the agent scripts use, in agents/.keys/ (git-ignored, testnet only).
 //   - <agent>.json: the agent's SLH-DSA key pair. The secret signs every AgentAccount call.
 //   - relayer.json: an ordinary ECDSA key that only pays gas. It cannot move the account's money.
+//   - <agent>-record.json: the agent runtime's Sepolia key. It may set only its own price, context and x402
+//     endpoint in ENS (QueueRegistrar's per-key grants), never addresses or payment records.
+//   - namer.json: the Namer's ECDSA key, the same address on Hedera and Sepolia. It is QueueDirectory's
+//     metadata authority and QueueRegistrar's only caller, so it names, lists and prunes services.
 //
 //   cd agents && node src/keys.ts [agent=alice]
 
@@ -23,6 +27,14 @@ export function loadRelayerKey(): Hex {
   return JSON.parse(readFileSync(new URL('relayer.json', DIR), 'utf8')).privateKey;
 }
 
+export function loadRecordKey(name: string): Hex {
+  return JSON.parse(readFileSync(new URL(`${name}-record.json`, DIR), 'utf8')).privateKey;
+}
+
+export function loadNamerKey(): Hex {
+  return JSON.parse(readFileSync(new URL('namer.json', DIR), 'utf8')).privateKey;
+}
+
 function ensure(file: string, make: () => object): object {
   const url = new URL(file, DIR);
   if (existsSync(url)) return JSON.parse(readFileSync(url, 'utf8'));
@@ -42,7 +54,17 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const privateKey = generatePrivateKey();
     return { privateKey, address: privateKeyToAccount(privateKey).address };
   }) as { address: Hex };
+  const record = ensure(`${name}-record.json`, () => {
+    const privateKey = generatePrivateKey();
+    return { privateKey, address: privateKeyToAccount(privateKey).address };
+  }) as { address: Hex };
+  const namer = ensure('namer.json', () => {
+    const privateKey = generatePrivateKey();
+    return { privateKey, address: privateKeyToAccount(privateKey).address };
+  }) as { address: Hex };
   console.log(`${name} PQ public key: ${agent.publicKey}`);
   console.log(`relayer address:   ${relayer.address}`);
+  console.log(`${name} record key:  ${record.address}`);
+  console.log(`namer address:     ${namer.address}`);
   console.log(`(kept in ${DIR.pathname}; existing keys are never overwritten)`);
 }
