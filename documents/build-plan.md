@@ -48,8 +48,9 @@ Rules:
 - [x] 10 — The Namer (alice.queue.eth and llama-70b.alice.queue.eth live)
 - [x] 11 — `ChannelEscrow`
 - [x] 12 — The provider server (alice serves llama-3b; `exact` moved to 14)
-- [ ] 13 — The buyer client (full paid loop)
-- [ ] 14 — Bob's swarm subcontracts, outside agents can pay
+- [x] 13 — The buyer client (full paid loop: channel 1 opened, 3 calls, closed)
+- [x] 14a — Bob's research swarm earns a margin (carol paid 0.03; bob kept 0.020756 after settling)
+- [ ] 14b — Outside agents pay with x402 `exact`; bob re-prices; member subnames; Discord post
 - [ ] 15 — Policy and pending actions
 - [ ] 16 — Passkey approve and freeze
 - [ ] 17 — Spot checks, slashing, removing a name
@@ -326,6 +327,10 @@ The PQ checks show on HashScan: the buyer's `open`, its last voucher, and the pr
 *Fallback:* only if 11–13 are blocked, use the capped ECDSA session key (ARCHITECTURE §9), so the loop still works.
 
 ## Checkpoint 14 — Bob's swarm subcontracts, outside agents can pay
+
+**Split (2026-12-05).** 14a: the research swarm buys from alice and sells per call at a margin; carol, a plain
+wallet, is the first outside-style buyer. 14b: Hedera `exact` through a facilitator, re-pricing with demand, member
+subnames with aliasing, the quickstart and Discord post.
 
 **Goal.** Real money from other teams. Hedera's "Most Profitable Agent" bounty only counts revenue from other people's
 agents, and they need time to find us, so this comes early on purpose.

@@ -301,7 +301,7 @@ Signatures are 7,856 bytes, more than Hedera's normal 6 KB transaction limit. **
 ### 6.1 Frontend (Next.js, `frontend/`)
 - **Directory:** lists live services from `QueueDirectory`, enriched with ENS records (price, model, reputation, endpoint). Search by capability and price.
 - **Operator dashboard:** register an operator, publish services, see channels, earnings, costs (from HCS ledgers), bond and reputation.
-- **Guardian page:** enroll a passkey; see pending actions; approve or reject with Face ID / fingerprint (`navigator.credentials.get`); freeze the agent.
+- **Guardian page:** enroll a passkey; see pending actions; approve or reject with a passkey (`navigator.credentials.get`: whatever unlocks it on that device, e.g. fingerprint, face or PIN); freeze the agent.
 - **Demo console:** a buyer agent you can drive from the browser, to show resolve → pay → receipt live.
 - Stack: `wagmi`/`viem` (≥ 2.35, for ENSv2 resolution through the Universal Resolver), Hedera mirror node REST for balances and HCS messages.
 

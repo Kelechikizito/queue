@@ -12,6 +12,7 @@ Explorer: `https://hashscan.io/testnet/transaction/<tx hash>` · Mirror node: `h
 |---|---|---|---|---|
 | `SlhDsaStepVerifier` | `0xE61137F388DB84725338cD4376849893C1868cfE` | `0.0.11729964` | `0xbb82671eef9b726618a703f256737ebe341151f9d23a33ccc37b61a698d5ca25` | 2b |
 | `AgentAccount` (alice, through the factory; ERC-8004 #285, bond 1 USDC) | `0x02B6cC30dF2e3d1F3A64f5C220e958542706069E` | | `0xac84036d624b47dd5d9f4385a052d1b2b87c44fd4835b8967147b170cb23e429` (2.07M gas) | 10 |
+| `AgentAccount` (bob, buyer, through the factory; ERC-8004 #327, bond 1 USDC) | `0x1d0D858b3FE9DD4b73EC5c69587a36f353882bd7` | `0.0.11741671` | `0xb8b06a1bbb3e2ac9a4c4b364d67d19082155ae139553203411f79197b15e3582` (1.88M gas) | 13 |
 | `AgentAccount` (alice, checkpoint 6, made directly; replaced by the one above) | `0x8426E7A67F2a3fc42cB3aC522CF1bd5ae9eB4757` | `0.0.11733310` | `0x208b11f40f283237b5735766ad86b9b8b7b30810a3ec90d9a093cb34a64af04a` | 6 |
 | `AgentFactory` (min bond 1 USDC) | `0x198ECb0773E1e56411577596dD88D41D617206B0` | `0.0.11735605` | `0x9984ce674d4fc48a2243521c4b2d5689440b724d06b0dd7dee8a7e0556f1bc0f` | 10 |
 | `BondManager` (made by the factory; USDC linked) | `0x98aB1Ec558274fA9cBaD341ae381A17360a23a7C` | `0.0.11735606` | same tx | 10 |
@@ -25,6 +26,7 @@ Deployer: `queue-hedera-portal` `0x87e388c48d5979c844f3db2e0d5014d0f2d755bf` (`0
 | Topic | For | Submit key | Checkpoint |
 |---|---|---|---|
 | [`0.0.11740177`](https://hashscan.io/testnet/topic/0.0.11740177) | llama-3b.alice.queue.eth receipts | relayer `0.0.11734045` | 12 |
+| [`0.0.11743012`](https://hashscan.io/testnet/topic/0.0.11743012) | research.bob.queue.eth sales (receipt + revenue, cost, receipts bought) | relayer `0.0.11734045` | 14a |
 
 **alice signs up (checkpoint 10).**
 
@@ -46,6 +48,60 @@ follows the `URIUpdated` event.
 | `execute`: `setAgentURI` (alice's nonce 0) | `0x25082ff53b71e19127dec5a323a5e82e0d377c8de3b87578b5576572e1aca9a0` | file now lists llama-70b, llama-3b; gas 404,745 |
 | Namer: `QueueDirectory.list` llama-3b.alice.queue.eth → token #2 | `0x9b765161a92802ff44b93c0612d281e0128843e16802f1fb2cab4722844ca31f` | |
 | Namer: `registerService` llama-3b on Sepolia (incl. `queue.hcs-topic` 0.0.11740177) | `0x50e4a8059214216ae0ff75ba46a8cc9b11a338b6964b0f005d79594e99bbd292` | |
+
+**The first paid loop (checkpoint 13).** bob signs up, opens a channel to `llama-3b.alice.queue.eth`, makes 3 paid
+calls, and alice settles. Every call is PQ-signed (SLH-DSA, checked in 2 steps on the step verifier).
+
+| What | Tx | Result |
+|---|---|---|
+| Fund the relayer, 30 HBAR (deployer) | `0x1fcad97ffb48fb5de94a12dc2c9989cc6de597ef620511f3fc1a177f959d3776` | |
+| Approve the BondManager for 1 USDC | `0x368f5d7a5f52499da898f6f2cd2ce1b5c2bd92f5d27d40a762e7f3e498077df3` | |
+| `AgentFactory.create` for bob | `0xb8b06a1bbb3e2ac9a4c4b364d67d19082155ae139553203411f79197b15e3582` | account `0x1d0D…2bd7`, ERC-8004 #327; the Namer named `bob.queue.eth` (resolver `0x6a02…813F`) |
+| Send bob 1 USDC (deployer) | `0xd32257d09a18f59c648af4fa3f72d4e7d616403fad1174ef560f2e4bc6948e10` | |
+| bob: signature steps for `approve` | `0x0ed0bb7453022d585e10a1a56557fac4d457a1eacae8622de619c855bab270a6`, `0x40427e6c3c8cb440bdfc2d668891607a9f90ea16badec8b38c21bdfec982f777` | **`Verified`** |
+| bob: `execute` USDC.approve(escrow, 5 USDC), nonce 0 | `0xce3a8c1fccb4d3131972b59adc36d7247302707d2a71e9bd6fc5d6b019ad5b7f` | gas 770,183 |
+| bob: signature steps for `open` | `0x8672914a5f45695c86305ed25e9f48d2e97fa5618bbb0133a62fdda8cc3e36e0`, `0x49aa4bb1664fc36a9f50b054d686e92acccd83221c9f5704d877a9151ca0edb3` | **`Verified`** (PQ check: the buyer's open) |
+| bob: `execute` ChannelEscrow.open, nonce 1 | `0x21c62fd58f4c6bf5a8ce93805d797256e1b89d5889a150790b2705991871161a` | **channel 1**, 0.5 USDC for 1 day; gas 178,054 |
+| 3 paid calls (no gas) | HCS [`0.0.11740177`](https://hashscan.io/testnet/topic/0.0.11740177) messages #1–#3 | charged 94 + 82 + 160 = 336 units; newest voucher 726 |
+| bob's last voucher, checked in steps (ERC-1271) | `0xb30841f96f1b2650a366ec3a9c3d57e853efd2d88829ed132444109831f8a109`, `0x23a9008bab5658bb0aeb907e59056096ced80639572d4da1dbd767e3b6542547` | **`Verified`** (PQ check: the voucher) |
+| alice: signature steps for `close` | `0x0cfe27449d1f5b283889d08ece3e5444edfe9c925b0d39a0c9198db2e92d0363`, `0xc89f4956b5a4374eccc1fd8e1f78311e207095a0210845c78dbc4366c3a5821e` | **`Verified`** (PQ check: the provider's close) |
+| alice: `execute` ChannelEscrow.close(1, 726), nonce 1 | `0x979db7f4c0085003a015612b49e38f06fa76dad18c407e9f4541e4c83d9de495` | `Closed`: alice 719, treasury 7, bob 499,274 back; gas 126,101 |
+| bob: `open` again (a second `make buy`), nonce 2 | `0xe8e6c9255e0f2d065c0ba4695331c257f76859b2e9a474bbb3333ee5dc006af4` | **channel 2**, 0.5 USDC, still open; HCS #4–#6 |
+
+**bob publishes research (checkpoint 14a).** bob's PQ key signs `IdentityRegistry.setAgentURI(327, …)`; the Namer
+follows the `URIUpdated` event.
+
+| What | Tx | Result |
+|---|---|---|
+| `execute`: `setAgentURI` (bob's file now lists research) | `0x014d75c8522006b26bed70420592628c91b11ac972a4699b057c1a19219c4ae2` | `URIUpdated` |
+| Namer: `QueueDirectory.list` research.bob.queue.eth → token #3 | `0xba2bf63c92b0990dd7f5c3ff6fe5d942c036983f81a86c9565606563585c28ac` | |
+| Namer: `registerService` research on Sepolia (price `0.01 USDC / call`, `queue.hcs-topic` 0.0.11743012) | `0xc6f738982c7e9706e61adcaef02cd7d35cda7a451a6c0340b9b13785640e386f` | resolves to bob's account `0x1d0D…2bd7` |
+
+**carol, a plain wallet buyer (checkpoint 14a).** `0x3403D4f0b300f82456F6acea9CDBDD98270C05A2` (`0.0.11743453`), an ordinary
+ECDSA key in `agents/.keys/carol-wallet.json`: the stand-in for an outside team's agent.
+
+| What | Tx | Result |
+|---|---|---|
+| Fund carol, 20 HBAR (deployer; creates her account) | `0x8131f6a8f47e00b500c0cd46d5b752f6b61479b7f507b85fff9c3e7d0990f3ab` | `0.0.11743453` |
+| carol links USDC (`associate()`, HIP-719) | `0x2ad11a13f7607ccdc9cfdec913436d64dbbd936953b486c80a55bd77840d176d` | |
+| Send carol 1 USDC (deployer) | `0x2752a1cea5eaabfaec86727d3c0ae03cd448ea9d96b2d8fbc8fa73007f6abc32` | balance 1 USDC |
+
+**The first resale (checkpoint 14a).** carol (plain wallet) pays `research.bob.queue.eth` 0.01 USDC a question; bob's
+swarm buys the work from `llama-3b.alice.queue.eth` on his channel 2 (PQ vouchers), 5 calls a question.
+
+| What | Tx / where | Result |
+|---|---|---|
+| carol: USDC.approve(escrow, 5 USDC) | `0xc869e9ed776868d10ce2d87f66b6339fd539616810807478fbad516da07c9d44` | gas 727,020 |
+| carol: `ChannelEscrow.open` | `0xee53f5adaca15e9a868466afd1d20dc4680c3943fa9df7388c2738fd2b2be4ab` | **channel 3**, 0.5 USDC for 1 day; gas 153,827 |
+| 3 research answers (no gas) | bob's HCS [`0.0.11743012`](https://hashscan.io/testnet/topic/0.0.11743012) #1–#3 | each line: revenue 10,000, cost 2,198 / 2,002 / 1,970, the 5 alice receipts bought |
+| bob's 15 purchases from alice (no gas) | alice's HCS [`0.0.11740177`](https://hashscan.io/testnet/topic/0.0.11740177) #7–#21, channel 2 | |
+| Margin | `make margin` | revenue 0.030000, cost 0.006170, **margin 0.023830 USDC** (before fees) |
+| bob settles channel 3: carol's ECDSA voucher, then bob's PQ-signed `close` (steps `0xf445f82c…3656`, `0xcca68046…7058`) | `0x780b37e0c95924f1ffbc60603e9d1dc8b1f8b00102d305366e69ed086adff38b` | `Closed`: bob 29,700, treasury 300, carol 470,000 back |
+| alice settles channel 2: bob's voucher (steps `0x44f03dda…f9f8`, `0x87f1fcef…af2d`), alice's `close` (steps `0xd07aff6b…b6fa`, `0x85ab696a…4570`) | `0x0431bed27d66f820af235f8acd58e01f658b0c2e509490050f72e3daa6234543` | `Closed`: voucher 9,280 (spent 6,506) → alice 9,188, treasury 92, bob 490,720 back |
+
+Balances after (USDC units): bob `0x1d0D…2bd7` **1,019,694** (started with 1,000,000), alice `0x02B6…069E` 9,907, carol
+`0x3403…05A2` 970,000. bob's research margin, settled: 29,700 in − 8,944 out (channel 2's 9,280 minus the 336 from
+checkpoint 13's second run) = **20,756 units (0.020756 USDC)** on 3 answers.
 
 Minimum gas price was 2,100 gwei on 2026-12-05 (1,900 the day before); the Makefile sends 2,500.
 
