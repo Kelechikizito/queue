@@ -10,9 +10,8 @@ import {IVerifiableFactory} from "@ensdomains/verifiable-factory/IVerifiableFact
 import {QueueRegistrar} from "src/QueueRegistrar.sol";
 
 /// @notice Deploys `QueueRegistrar` on Sepolia and points `queue.eth`'s subregistry at its registry.
-/// @dev Run as `queue.eth`'s owner (the `sepolia-acc` keystore), who also becomes the registrar's owner:
-///      NAMER=0x… forge script script/deployment/DeployQueueRegistrar.s.sol --rpc-url sepolia --account sepolia-acc \
-///        --sender 0xDBC29E79b2B3b62C015AB598D0bb86681313d90F --broadcast
+/// @dev Run as `queue.eth`'s owner (the `sepolia-acc` keystore), who also becomes the registrar's owner, through
+///      `make deploy-registrar`.
 /// @dev Addresses: contracts-v2 07e55a05 `deployments/sepolia`, the set the Universal Resolver reads.
 contract DeployQueueRegistrar is Script {
     IPermissionedRegistry internal constant ETH_REGISTRY =

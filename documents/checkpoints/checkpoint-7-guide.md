@@ -82,7 +82,7 @@ forge test --profile deep --match-path "test/fuzz/*"
 Hedera estimates **2,355,239 gas** for the factory (it also deploys `BondManager`, which links USDC). Minimum bond
 on testnet: **1 USDC** (`1000000`).
 
-**Step 1: deploy the factory.**
+**Step 1: deploy the factory.** Now `cd contract && make deploy-factory` (same command, kept in `contract/Makefile`).
 
 ```bash
 cd contract

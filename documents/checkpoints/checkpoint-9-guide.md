@@ -75,10 +75,7 @@ Dry run done against live Sepolia (~2.9M gas). When the Namer's address exists:
 
 ```bash
 cd contract
-set -a; source ../.env; set +a
-NAMER=0x<namer address> forge script script/deployment/DeployQueueRegistrar.s.sol \
-  --rpc-url $SEPOLIA_RPC_URL --account sepolia-acc \
-  --sender 0xDBC29E79b2B3b62C015AB598D0bb86681313d90F --broadcast
+make deploy-registrar
 ```
 
 It deploys `QueueRegistrar` (you are its owner) and points `queue.eth`'s subregistry at its registry.
