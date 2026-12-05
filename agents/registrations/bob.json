@@ -1,0 +1,22 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "bob",
+  "description": "A research agent: buys inference from other Queue services and sells reports, paid per call in USDC on Hedera.",
+  "services": [{ "name": "ENS", "endpoint": "bob.queue.eth" }],
+  "active": true,
+  "queue": {
+    "label": "bob",
+    "ensOwner": "0xDBC29E79b2B3b62C015AB598D0bb86681313d90F",
+    "recordKey": "0x93b1b2318e161B566726936ea8538E1a78786967",
+    "services": [
+      {
+        "label": "research",
+        "context": "Research answers from a swarm: the question is split, each part answered, then written up, all by models bought on Queue. Flat price per question.",
+        "x402": "http://localhost:4022/x402",
+        "model": "research/v1 via llama-3b.alice.queue.eth",
+        "price": "0.01 USDC / call",
+        "hcsTopic": "0.0.11743012"
+      }
+    ]
+  }
+}
