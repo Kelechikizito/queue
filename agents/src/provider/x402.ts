@@ -29,8 +29,8 @@ export type Requirements = {
     chainId: number;
     service: string;
     serviceNode: Hex;
-    /** USDC units per 1,000 tokens. */
-    pricePer1k: string;
+    /** The price as the service's ENS `queue.price` says it, e.g. "0.002 USDC / 1k tokens". */
+    price: string;
     /** A channel must stay open at least this long after a call, so the provider has time to close it. */
     closeMarginSeconds: number;
     /** Present when the request named a channel: what it has spent and what the newest voucher allows. */

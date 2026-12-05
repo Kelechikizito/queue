@@ -22,7 +22,8 @@ const USDC: Address = '0x0000000000000000000000000000000000068cDa';
 const ALICE_ACCOUNT: Address = '0x02B6cC30dF2e3d1F3A64f5C220e958542706069E';
 const BOB_ACCOUNT: Address = '0x0000000000000000000000000000000000000B0b';
 const NODE = namehash('llama-3b.alice.queue.eth');
-const PER_1K = 2_000n; // 0.002 USDC / 1k tokens
+const PRICE = { per: '1k tokens', units: 2_000n } as const; // 0.002 USDC / 1k tokens
+const PER_1K = PRICE.units;
 const NOW = 1_800_000_000;
 
 const alice = keygen(new Uint8Array(48).fill(1));
@@ -53,7 +54,7 @@ const channels = new Channels({ name: 'llama-3b.alice.queue.eth', node: NODE, pa
 const server = createProvider({
   service: {
     name: 'llama-3b.alice.queue.eth', node: NODE, payee: ALICE_ACCOUNT, escrow: ESCROW, chainId: 296n, usdc: USDC,
-    pricePer1k: PER_1K, model: 'llama3.2:3b', modelHash: `0x${'cd'.repeat(32)}`, url: 'http://localhost:4021/x402',
+    price: PRICE, priceText: '0.002 USDC / 1k tokens', model: 'llama3.2:3b', modelHash: `0x${'cd'.repeat(32)}`, url: 'http://localhost:4021/x402',
   },
   channels,
   keys: alice,
@@ -70,7 +71,7 @@ before(async () => {
 after(() => server.close());
 
 const body = { messages: [{ role: 'user', content: 'hi' }], max_tokens: 100 };
-const HOLD = holdFor(2 + 4, 100, PER_1K); // "hi" + "user"
+const HOLD = holdFor(2 + 4, 100, PRICE); // "hi" + "user"
 const CALL = costOf(50, PER_1K); // 20 + 30 tokens
 
 function pqVoucher(channelId: bigint, amount: bigint): string {
@@ -102,7 +103,7 @@ test('no payment: 402 with the most this call can cost, and where to pay', async
   assert.equal(req.payTo, ALICE_ACCOUNT);
   assert.equal(req.extra.escrow, ESCROW);
   assert.equal(req.extra.serviceNode, NODE);
-  assert.equal(req.extra.pricePer1k, '2000');
+  assert.equal(req.extra.price, '0.002 USDC / 1k tokens');
 });
 
 test('a bad body is a 400, before any payment', async () => {

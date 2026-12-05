@@ -15,7 +15,7 @@ import type { Address, Hex } from 'viem';
 import type { AgentKeys } from '../keys.ts';
 import { Channels, CLOSE_MARGIN_SECONDS, creditOf, PaymentError, type Entry, type Service } from './channels.ts';
 import { buildRequest, type Infer } from './ollama.ts';
-import { costOf, holdFor } from './price.ts';
+import { chargeFor, holdFor, type Price } from './price.ts';
 import { receiptDigest, signReceipt, textHash, type Receipt } from './receipt.ts';
 import {
   decodePayment,
@@ -32,7 +32,7 @@ import {
 } from './x402.ts';
 
 export type Provider = {
-  service: Service & { usdc: Address; pricePer1k: bigint; model: string; modelHash: Hex; url: string };
+  service: Service & { usdc: Address; price: Price; priceText: string; model: string; modelHash: Hex; url: string };
   channels: Channels;
   keys: AgentKeys;
   infer: Infer;
@@ -67,7 +67,7 @@ async function handle(p: Provider, req: IncomingMessage, res: ServerResponse, lo
     return json(res, 400, { error: (err as Error).message });
   }
   const { request, promptBytes } = built;
-  const hold = holdFor(promptBytes, request.options.num_predict, p.service.pricePer1k);
+  const hold = holdFor(promptBytes, request.options.num_predict, p.service.price);
 
   const header = req.headers[HEADER_SIGNATURE];
   if (typeof header !== 'string') return paymentRequired(p, res, hold, 'payment required');
@@ -86,8 +86,7 @@ async function handle(p: Provider, req: IncomingMessage, res: ServerResponse, lo
       if (creditOf(entry) < hold) throw new PaymentError('insufficient_credit', entry);
 
       const answer = await p.infer(request);
-      const used = costOf(answer.promptTokens + answer.outputTokens, p.service.pricePer1k);
-      const charged = used < hold ? used : hold;
+      const charged = chargeFor(answer.promptTokens + answer.outputTokens, hold, p.service.price);
       p.channels.charge(entry, charged);
 
       const receipt: Receipt = {
@@ -144,7 +143,7 @@ export function requirements(p: Provider, hold: bigint, channelId?: bigint, entr
       chainId: Number(s.chainId),
       service: s.name,
       serviceNode: s.node,
-      pricePer1k: s.pricePer1k.toString(),
+      price: s.priceText,
       closeMarginSeconds: CLOSE_MARGIN_SECONDS,
       ...(channelId !== undefined && entry
         ? { channel: { id: channelId.toString(), spent: entry.spent, credit: creditOf(entry).toString() } }

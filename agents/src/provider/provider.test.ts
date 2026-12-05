@@ -10,7 +10,7 @@ import { keygen } from '../pq/slhDsa.ts';
 import { creditOf, Ledger, type Entry } from './channels.ts';
 import { receiptMessage } from './hcs.ts';
 import { buildRequest, DEFAULT_MAX_TOKENS, SEED } from './ollama.ts';
-import { costOf, holdFor, parsePrice, TEMPLATE_TOKENS } from './price.ts';
+import { chargeFor, costOf, holdFor, parsePrice, TEMPLATE_TOKENS } from './price.ts';
 import { receiptDigest, signReceipt, textHash, verifyReceipt, type Receipt } from './receipt.ts';
 import { decodePayment, encodeHeader, SCHEME, X402_VERSION } from './x402.ts';
 
@@ -24,11 +24,12 @@ const receipt: Receipt = {
   cumulativeAmount: 1_234n,
 };
 
-test('prices: the registration text becomes USDC units per 1k tokens', () => {
-  assert.equal(parsePrice('0.002 USDC / 1k tokens'), 2_000n);
-  assert.equal(parsePrice('1 USDC / 1k tokens'), 1_000_000n);
-  assert.equal(parsePrice('0.000001 USDC / 1k tokens'), 1n);
-  for (const bad of ['0 USDC / 1k tokens', '0.0000001 USDC / 1k tokens', '0.002 USDC', '-1 USDC / 1k tokens', '0.002 HBAR / 1k tokens']) {
+test('prices: the registration text becomes USDC units, per 1k tokens or per call', () => {
+  assert.equal(parsePrice('0.002 USDC / 1k tokens').units, 2_000n);
+  assert.equal(parsePrice('1 USDC / 1k tokens').units, 1_000_000n);
+  assert.equal(parsePrice('0.000001 USDC / 1k tokens').units, 1n);
+  assert.equal(parsePrice('0.000001 USDC / 1k tokens').per, '1k tokens');
+  for (const bad of ['0 USDC / 1k tokens', '0.0000001 USDC / 1k tokens', '0.002 USDC', '-1 USDC / 1k tokens', '0.002 HBAR / 1k tokens', '0 USDC / call', '1 USDC / calls']) {
     assert.throws(() => parsePrice(bad), Error, bad);
   }
 });
@@ -39,7 +40,14 @@ test('costs round up to a whole unit; the hold covers prompt bytes, the template
   assert.equal(costOf(1, 1n), 1n); // a thousandth of a unit still costs one unit
   assert.equal(costOf(1_000, 1n), 1n);
   assert.equal(costOf(1_001, 1n), 2n);
-  assert.equal(holdFor(100, 256, 2_000n), costOf(100 + TEMPLATE_TOKENS + 256, 2_000n));
+  assert.equal(holdFor(100, 256, { per: '1k tokens', units: 2_000n }), costOf(100 + TEMPLATE_TOKENS + 256, 2_000n));
+  // Per call: the hold and the charge are the price, whatever the tokens.
+  const flat = parsePrice('0.01 USDC / call');
+  assert.deepEqual(flat, { per: 'call', units: 10_000n });
+  assert.equal(holdFor(100, 256, flat), 10_000n);
+  assert.equal(chargeFor(5, 10_000n, flat), 10_000n);
+  assert.equal(chargeFor(50, 1_000n, { per: '1k tokens', units: 2_000n }), 100n);
+  assert.equal(chargeFor(5_000, 1_000n, { per: '1k tokens', units: 2_000n }), 1_000n);
 });
 
 test('credit is the newest voucher, capped at the deposit, minus what was spent', () => {
