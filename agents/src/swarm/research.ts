@@ -12,6 +12,7 @@
 import { keccak256, toBytes, type Hex } from 'viem';
 
 import type { Body } from '../buyer/client.ts';
+import type { PaidBy } from '../provider/hcs.ts';
 import type { Answer, Infer, OllamaRequest } from '../provider/ollama.ts';
 import { textHash, type Receipt } from '../provider/receipt.ts';
 
@@ -20,6 +21,12 @@ export const PLAN_PROMPT =
 export const NOTE_PROMPT = 'Answer the question briefly and factually, in at most 3 sentences.';
 export const WRITE_PROMPT = 'Write a clear, well-structured answer to the question using the notes. Do not mention the notes.';
 export const MAX_SUBQUESTIONS = 3;
+/**
+ * The write-up's output cap. A channel settles at its newest voucher, which covers what was spent plus the last
+ * call's whole hold, so the unused part of that hold is paid anyway. The write-up is the biggest hold (its prompt
+ * carries the notes), so a smaller cap cuts that loss. 384 tokens is ~280 words.
+ */
+export const WRITE_MAX_TOKENS = 384;
 
 /** One paid call to a member service. */
 export type Member = { name: string; ask: (body: Body) => Promise<{ output: string; charged: bigint; tokens: number; digest: Hex }> };
@@ -60,7 +67,7 @@ export async function research(question: string, maxTokens: number, m: { planner
   const subs = parsePlan(await ask('plan', m.planner, PLAN_PROMPT, question, 128), question);
   const notes: string[] = [];
   for (const sub of subs) notes.push(`${sub}\n${(await ask('note', m.worker, NOTE_PROMPT, sub, 160)).trim()}`);
-  const text = await ask('write', m.writer, WRITE_PROMPT, `Question: ${question}\n\nNotes:\n${notes.join('\n\n')}`, Math.min(maxTokens, 512));
+  const text = await ask('write', m.writer, WRITE_PROMPT, `Question: ${question}\n\nNotes:\n${notes.join('\n\n')}`, Math.min(maxTokens, WRITE_MAX_TOKENS));
   return { text, tokens, cost: steps.reduce((n, s) => n + s.charged, 0n), steps };
 }
 
@@ -74,22 +81,36 @@ export function questionOf(request: OllamaRequest): string {
 /**
  * The swarm as the provider server's `infer`: runs one research job per request, one job at a time (bob's channels
  * to members are spent in order). Keeps each job's work by request hash, for the HCS line and the margin.
+ * `queue.waiting` counts the jobs behind the one running: the demand the swarm re-prices on.
  */
-export function swarmInfer(members: { planner: Member; worker: Member; writer: Member }, work: Map<Hex, Work>): Infer {
+export function swarmInfer(
+  members: { planner: Member; worker: Member; writer: Member },
+  work: Map<Hex, Work>,
+  queue: { waiting: number } = { waiting: 0 },
+): Infer {
   let tail: Promise<unknown> = Promise.resolve();
+  let jobs = 0;
   return (request) => {
+    jobs++;
+    queue.waiting = jobs - 1;
     const job = tail.then(async (): Promise<Answer> => {
       const w = await research(questionOf(request), request.options.num_predict, members);
       work.set(textHash(JSON.stringify(request)), w);
       return { text: w.text, promptTokens: w.tokens, outputTokens: 0 };
     });
-    tail = job.catch(() => {});
+    tail = job.catch(() => {}).finally(() => {
+      jobs--;
+      queue.waiting = Math.max(0, jobs - 1);
+    });
     return job;
   };
 }
 
-/** One HCS line per sale: the receipt (as for any service), plus what the answer cost and the receipts it bought. */
-export function saleMessage(service: string, receipt: Receipt, digest: Hex, revenue: bigint, w: Work): string {
+/**
+ * One HCS line per sale: the receipt (as for any service), plus what the answer cost and the receipts it bought.
+ * A sale paid with `exact` also names the Hedera transaction that paid bob.
+ */
+export function saleMessage(service: string, receipt: Receipt, digest: Hex, revenue: bigint, w: Work, paid?: PaidBy): string {
   return JSON.stringify({
     v: 1,
     service,
@@ -102,5 +123,6 @@ export function saleMessage(service: string, receipt: Receipt, digest: Hex, reve
     revenue: revenue.toString(),
     cost: w.cost.toString(),
     bought: w.steps.map((s) => s.digest),
+    ...(paid ? { paid: { scheme: paid.scheme, payer: paid.payer, tx: paid.transaction } } : {}),
   });
 }

@@ -46,7 +46,8 @@ const usdc = (units: bigint) => `${(Number(units) / 1e6).toFixed(6)} USDC`;
 
 // 1. Look the service up in ENS.
 console.log(`1. ${serviceName} in ENS (Sepolia)`);
-const info = await lookupService(serviceName, ensReaders(sepoliaClient(process.env.SEPOLIA_RPC_URL)));
+const readers = ensReaders(sepoliaClient(process.env.SEPOLIA_RPC_URL));
+const info = await lookupService(serviceName, readers);
 console.log(`   payee ${info.payee}, ${info.priceText}, model ${info.model}`);
 console.log(`   x402 ${info.endpoint}, receipts on HCS ${info.hcsTopic ?? '(none)'}, signed by ${info.operator}'s key`);
 
@@ -67,7 +68,8 @@ if (accountArg === 'wallet') {
 
 const book = TabBook.at(new URL(`../../.keys/buyer-${buyer}.json`, import.meta.url));
 const net = { escrow: ESCROW, chainId: BigInt(hederaTestnet.id), usdc: USDC };
-const client = new BuyerClient(info, net, book, signer);
+// A service may re-price while we buy: the client then reads ENS again.
+const client = new BuyerClient(info, net, book, signer, fetch, () => lookupService(serviceName, readers));
 const questions = process.env.QUESTIONS?.split('|') ?? (info.price.per === 'call' ? RESEARCH_QUESTIONS : MODEL_QUESTIONS);
 const body = (content: string): Body => ({ messages: [{ role: 'user', content }], max_tokens: info.price.per === 'call' ? 400 : 128 });
 

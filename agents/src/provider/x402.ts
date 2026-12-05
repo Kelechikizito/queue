@@ -1,14 +1,18 @@
-// The x402 messages for the `queue-voucher` scheme (x402 v2: PAYMENT-REQUIRED, PAYMENT-SIGNATURE and
-// PAYMENT-RESPONSE headers, each base64 JSON). Hedera's own `exact` scheme joins the 402 at checkpoint 14.
+// The x402 messages (x402 v2: PAYMENT-REQUIRED, PAYMENT-SIGNATURE and PAYMENT-RESPONSE headers, each base64 JSON).
+// A 402 offers two ways to pay:
 //
-// A 402 says what the call will cost at most (`amount`, held before it runs) and where to pay: the escrow, the
-// service's namehash and the account QueueDirectory lists. The payment is the buyer's newest voucher. It may
-// cover more than this call: the provider keeps serving until the calls add up to the voucher.
+//   queue-voucher  Queue's own scheme. `amount` is the most the call can cost, held before it runs; the payment is
+//                  the buyer's newest voucher on a ChannelEscrow channel. It may cover more than this call: the
+//                  provider keeps serving until the calls add up to the voucher. Settles later, in one close.
+//   exact          Hedera's standard x402 scheme (@x402/hedera), for any x402 client: the buyer signs a USDC
+//                  transfer of exactly `amount` to the service's account, and a facilitator pays its fee and
+//                  submits it. One transaction per call, no channel. Built in exact.ts.
 
 import type { Address, Hex } from 'viem';
 
 export const X402_VERSION = 2;
 export const SCHEME = 'queue-voucher';
+export const EXACT = 'exact';
 export const NETWORK = 'hedera:testnet';
 
 export const HEADER_REQUIRED = 'payment-required';
@@ -38,11 +42,31 @@ export type Requirements = {
   };
 };
 
+/** Hedera `exact` terms, as @x402/hedera reads them. Ids are Hedera's `0.0.x`, not EVM addresses. */
+export type ExactRequirements = {
+  scheme: typeof EXACT;
+  network: typeof NETWORK;
+  /** USDC units (6 decimals): what this call costs, paid up front. */
+  amount: string;
+  /** USDC's token id, 0.0.429274. */
+  asset: string;
+  /** The service's AgentAccount, as a Hedera account id. Its EVM address is the one ENS and QueueDirectory list. */
+  payTo: string;
+  maxTimeoutSeconds: number;
+  extra: {
+    /** The facilitator's account: it pays the transaction fee. */
+    feePayer: string;
+    service: string;
+    serviceNode: Hex;
+    price: string;
+  };
+};
+
 export type PaymentRequired = {
   x402Version: number;
   error?: string;
   resource: { url: string; description: string; mimeType: string };
-  accepts: Requirements[];
+  accepts: (Requirements | ExactRequirements)[];
 };
 
 /** The voucher: the buyer's signature over voucherDigest(channelId, serviceNode, cumulativeAmount). */
@@ -50,7 +74,7 @@ export type VoucherPayload = { channelId: string; cumulativeAmount: string; sign
 
 export type PaymentPayload = { x402Version: number; accepted: Requirements; payload: VoucherPayload };
 
-export type PaymentResponse = {
+export type VoucherResponse = {
   success: boolean;
   network: typeof NETWORK;
   payer: Address;
@@ -58,6 +82,27 @@ export type PaymentResponse = {
   transaction: '';
   extra: { channelId: string; charged: string; spent: string; credit: string };
 };
+
+export type ExactResponse = {
+  success: boolean;
+  network: typeof NETWORK;
+  /** The buyer's Hedera account id. */
+  payer: string;
+  /** The Hedera transaction that paid, e.g. 0.0.123@1764900000.000000000. */
+  transaction: string;
+  extra: { charged: string };
+};
+
+export type PaymentResponse = VoucherResponse | ExactResponse;
+
+/** The scheme a PAYMENT-SIGNATURE header names, without checking the rest. */
+export function schemeOf(header: string): string | undefined {
+  try {
+    return decodeHeader<{ accepted?: { scheme?: string } }>(header)?.accepted?.scheme;
+  } catch {
+    return undefined;
+  }
+}
 
 export const encodeHeader = (value: object): string => Buffer.from(JSON.stringify(value)).toString('base64');
 

@@ -143,6 +143,22 @@ test('quote: a 402 asking to pay someone else, or at another price, is refused',
   await assert.rejects(new BuyerClient(info, otherEscrow, new TabBook(null), bobSigner).quote(body('hi')), /escrow/);
 });
 
+test('a re-price is followed only when ENS shows it: the client reads ENS once more, then pays the new price', async () => {
+  // The client last read 0.001; the service (and ENS, now) say 0.002.
+  const stale = { ...info, price: { per: '1k tokens', units: 1_000n } as const, priceText: '0.001 USDC / 1k tokens' };
+  const follows = new BuyerClient(stale, NET, new TabBook(null), bobSigner, fetch, async () => info);
+  assert.equal(BigInt((await follows.quote(body('hi'))).amount), holdFor(2 + 4, 100, PRICE));
+  assert.deepEqual(follows.info.price, PRICE);
+
+  // ENS still says the old price: the 402's price is never paid.
+  const stuck = new BuyerClient(stale, NET, new TabBook(null), bobSigner, fetch, async () => stale);
+  await assert.rejects(stuck.quote(body('hi')), /price/);
+
+  // ENS changed more than the price: refused, whatever the price.
+  const moved = new BuyerClient(stale, NET, new TabBook(null), bobSigner, fetch, async () => ({ ...info, payee: BOB_ACCOUNT }));
+  await assert.rejects(moved.quote(body('hi')), /changed more than its price/);
+});
+
 test('three paid calls: each receipt is alice\'s, totals add up, the voucher stays one hold ahead', async () => {
   const book = new TabBook(null);
   const id = openTab(book);

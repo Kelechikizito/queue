@@ -15,7 +15,7 @@ import type { Answer, OllamaRequest } from './ollama.ts';
 import { costOf, holdFor } from './price.ts';
 import { receiptDigest, textHash, verifyReceipt, type Receipt } from './receipt.ts';
 import { createProvider } from './server.ts';
-import { decodeHeader, encodeHeader, SCHEME, X402_VERSION, type PaymentRequired, type PaymentResponse } from './x402.ts';
+import { decodeHeader, encodeHeader, SCHEME, X402_VERSION, type PaymentRequired, type Requirements, type VoucherResponse } from './x402.ts';
 
 const ESCROW: Address = '0x4c109B711E59fa9ca08591873AC1469B0329DAd9';
 const USDC: Address = '0x0000000000000000000000000000000000068cDa';
@@ -132,7 +132,7 @@ test('a PQ voucher pays: answer, receipt signed by alice, charged what was used,
   assert.equal(out.receipt.digest, receiptDigest(296n, ESCROW, receipt));
   assert.equal(verifyReceipt(out.receipt.digest, Buffer.from(out.receipt.signature, 'base64'), alice.publicKey), true);
 
-  const paid = decodeHeader<PaymentResponse>(res.headers.get('payment-response')!);
+  const paid = decodeHeader<VoucherResponse>(res.headers.get('payment-response')!);
   assert.equal(paid.payer, BOB_ACCOUNT);
   assert.equal(paid.extra.spent, CALL.toString());
   assert.equal(paid.extra.credit, (BOB_AMOUNT - CALL).toString());
@@ -174,7 +174,7 @@ test('not enough credit: 402 saying what was spent, so the buyer can sign a bigg
   const out = (await res.json()) as PaymentRequired;
   assert.equal(out.error, 'insufficient_credit');
   const spent = channels.ledger.channels['1'].spent;
-  assert.deepEqual(out.accepts[0].extra.channel, { id: '1', spent, credit: (BOB_AMOUNT - BigInt(spent)).toString() });
+  assert.deepEqual((out.accepts[0] as Requirements).extra.channel, { id: '1', spent, credit: (BOB_AMOUNT - BigInt(spent)).toString() });
 
   // A newer voucher for more fixes it, and becomes the one kept.
   const more = BOB_AMOUNT * 3n;
@@ -202,7 +202,7 @@ test('a plain wallet pays with an ordinary EIP-712 signature', async () => {
   const signature = await carol.signTypedData({ domain: escrowDomain(296n, ESCROW), types: voucherTypes, primaryType: 'Voucher', message: { channelId: 2n, serviceNode: NODE, cumulativeAmount: amount } });
   const res = await call(header(2n, amount, Buffer.from(hexToBytes(signature)).toString('base64')));
   assert.equal(res.status, 200);
-  assert.equal(decodeHeader<PaymentResponse>(res.headers.get('payment-response')!).payer, carol.address);
+  assert.equal(decodeHeader<VoucherResponse>(res.headers.get('payment-response')!).payer, carol.address);
 });
 
 test('channels for another service, another payee, closed, unknown or about to expire are refused', async () => {

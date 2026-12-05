@@ -180,9 +180,13 @@ test('carol pays bob 0.01 USDC a question with a plain wallet; bob buys the work
   assert.equal(carolBook.tabs['2'].receipts[0].modelHash, swarmHash([MODEL]));
 });
 
-test('a swarm line with 5 bought receipts still fits one HCS message', () => {
+test('a swarm line with 5 bought receipts still fits one HCS message, also when paid with exact', () => {
   const digest = `0x${'ab'.repeat(32)}` as Hex;
   const receipt: Receipt = { channelId: 123_456n, serviceNode: digest, requestHash: digest, outputHash: digest, modelHash: digest, cumulativeAmount: 99_999_999_999n };
   const w: Work = { text: '', tokens: 0, cost: 123_456n, steps: Array(5).fill({ step: 'note', service: MODEL, charged: 1n, digest }) };
   assert.ok(Buffer.byteLength(saleMessage(RESEARCH, receipt, digest, 10_000n, w)) <= 1024);
+  const paid = { scheme: 'exact', payer: '0.0.123456789', transaction: '0.0.123456789@1764900000.123456789' } as const;
+  const line = saleMessage(RESEARCH, { ...receipt, channelId: 0n }, digest, 10_000n, w, paid);
+  assert.equal(JSON.parse(line).paid.tx, paid.transaction);
+  assert.ok(Buffer.byteLength(line) <= 1024, `HCS line is ${Buffer.byteLength(line)} bytes`);
 });

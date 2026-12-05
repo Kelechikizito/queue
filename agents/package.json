@@ -12,6 +12,8 @@
     "@hiero-ledger/sdk": "2.91.0",
     "@noble/hashes": "2.4.0",
     "@noble/post-quantum": "0.7.1",
+    "@x402/core": "2.33.0",
+    "@x402/hedera": "2.33.0",
     "viem": "2.58.10"
   },
   "devDependencies": {

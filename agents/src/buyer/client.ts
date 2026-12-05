@@ -4,6 +4,8 @@
 //                     the namehash, the price; and Queue's escrow, chain and USDC. Nothing is paid to a provider
 //                     whose 402 disagrees with its name.
 //   call(id, body)    sign (or reuse) a voucher that covers this call, POST it, and check the answer and its receipt.
+//                     If the 402 names another price than ENS did, the service may have re-priced: read ENS again
+//                     (once) and, if ENS now agrees, retry at the new price. A price ENS doesn't show is never paid.
 
 import type { Address } from 'viem';
 
@@ -41,23 +43,68 @@ function samePriceText(text: string, info: ServiceInfo): boolean {
   }
 }
 
+/** The 402 and ENS disagree only on the price: the service may have just re-priced. */
+export class PriceChanged extends ProviderError {}
+
 export class BuyerClient {
-  readonly info: ServiceInfo;
+  info: ServiceInfo;
   private readonly net: Network;
   private readonly book: TabBook;
   private readonly signer: VoucherSigner;
   private readonly fetchFn: typeof fetch;
+  /** Reads the service from ENS again (lookupService), for a re-price. */
+  private readonly refresh?: () => Promise<ServiceInfo>;
 
-  constructor(info: ServiceInfo, net: Network, book: TabBook, signer: VoucherSigner, fetchFn: typeof fetch = fetch) {
+  constructor(
+    info: ServiceInfo,
+    net: Network,
+    book: TabBook,
+    signer: VoucherSigner,
+    fetchFn: typeof fetch = fetch,
+    refresh?: () => Promise<ServiceInfo>,
+  ) {
     this.info = info;
     this.net = net;
     this.book = book;
     this.signer = signer;
     this.fetchFn = fetchFn;
+    this.refresh = refresh;
+  }
+
+  /** Reads ENS again after a PriceChanged. Anything but the price changing too is refused. */
+  private async reread(): Promise<boolean> {
+    if (!this.refresh) return false;
+    const now = await this.refresh();
+    const was = this.info;
+    if (!eq(now.payee, was.payee) || now.node !== was.node || now.endpoint !== was.endpoint || now.model !== was.model) {
+      throw new ProviderError(`${was.name} changed more than its price in ENS`);
+    }
+    if (samePrice(now.price, was.price)) return false;
+    this.info = now;
+    return true;
   }
 
   /** The provider's terms for this body, checked against ENS. */
   async quote(body: Body): Promise<Requirements> {
+    try {
+      return await this.quoteOnce(body);
+    } catch (err) {
+      if (err instanceof PriceChanged && (await this.reread())) return this.quoteOnce(body);
+      throw err;
+    }
+  }
+
+  /** One paid call on `channelId`. */
+  async call(channelId: bigint, body: Body): Promise<CallResult> {
+    try {
+      return await this.callOnce(channelId, body);
+    } catch (err) {
+      if (err instanceof PriceChanged && (await this.reread())) return this.callOnce(channelId, body);
+      throw err;
+    }
+  }
+
+  private async quoteOnce(body: Body): Promise<Requirements> {
     const res = await this.post(body);
     if (res.status !== 402) throw new ProviderError(`expected 402 for an unpaid call, got ${res.status}`);
     const req = this.terms(res, await res.text());
@@ -66,8 +113,7 @@ export class BuyerClient {
     return req;
   }
 
-  /** One paid call on `channelId`. */
-  async call(channelId: bigint, body: Body): Promise<CallResult> {
+  private async callOnce(channelId: bigint, body: Body): Promise<CallResult> {
     const { request, hold } = this.holdOf(body);
     const voucher = await voucherFor(this.book, channelId, hold, this.signer);
     const payment = {
@@ -105,7 +151,7 @@ export class BuyerClient {
   private terms(res: Response, text: string): Requirements {
     const header = res.headers.get(HEADER_REQUIRED);
     const body = header ? decodeHeader<PaymentRequired>(header) : (JSON.parse(text) as PaymentRequired);
-    const req = body.accepts?.find((a) => a.scheme === SCHEME);
+    const req = body.accepts?.find((a): a is Requirements => a.scheme === SCHEME);
     if (!req) throw new ProviderError(`the provider doesn't take ${SCHEME}`);
     const i = this.info;
     const wrong =
@@ -115,9 +161,9 @@ export class BuyerClient {
       : !eq(req.extra.escrow, this.net.escrow) ? `escrow (${req.extra.escrow})`
       : BigInt(req.extra.chainId) !== this.net.chainId ? 'chainId'
       : !eq(req.asset, this.net.usdc) ? 'asset'
-      : !samePriceText(req.extra.price, i) ? `price (${req.extra.price}, ENS says ${i.priceText})`
       : null;
     if (wrong) throw new ProviderError(`402 doesn't match ${i.name} in ENS: ${wrong}`);
+    if (!samePriceText(req.extra.price, i)) throw new PriceChanged(`402 price ${req.extra.price}, ENS says ${i.priceText}`);
     return req;
   }
 

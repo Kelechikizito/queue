@@ -4,6 +4,8 @@
 //   - <agent>-record.json: the agent runtime's Sepolia key. It may set only its own price, context and x402
 //     endpoint in ENS (QueueRegistrar's per-key grants), never addresses or payment records.
 //   - <name>-wallet.json: a plain ECDSA wallet for a buyer that has no AgentAccount (an outside agent, like carol).
+//   - facilitator.json: the x402 facilitator's ECDSA key. Its Hedera account only pays the fees of `exact`
+//     payments it settles; it never holds anyone's money, and no provider process ever sees it.
 //   - namer.json: the Namer's ECDSA key, the same address on Hedera and Sepolia. It is QueueDirectory's
 //     metadata authority and QueueRegistrar's only caller, so it names, lists and prunes services.
 //
@@ -34,6 +36,15 @@ export function loadRecordKey(name: string): Hex {
 
 export function loadNamerKey(): Hex {
   return JSON.parse(readFileSync(new URL('namer.json', DIR), 'utf8')).privateKey;
+}
+
+/** The facilitator's fee-payer key: facilitator.json. Made on first use. */
+export function loadFacilitatorKey(): Hex {
+  mkdirSync(DIR, { recursive: true, mode: 0o700 });
+  return (ensure('facilitator.json', () => {
+    const privateKey = generatePrivateKey();
+    return { privateKey, address: privateKeyToAccount(privateKey).address };
+  }) as { privateKey: Hex }).privateKey;
 }
 
 /** A plain ECDSA wallet (an outside-style buyer, e.g. carol): <name>-wallet.json. Made on first use. */

@@ -42,7 +42,8 @@ let closeSig: Hex = '0x';
 const pk = await escrow.pqKeyOf(channel.buyer);
 if (pk) {
   console.log('1. the buyer\'s voucher, checked in steps (ERC-1271 context)');
-  await proveInSteps(publicClient, wallet, pk, hexToBytes(digest), CTX_ERC1271, signature);
+  // Checking the buyer's voucher is the payee's cost: it's what lets the payee get paid.
+  await proveInSteps(publicClient, wallet, pk, hexToBytes(digest), CTX_ERC1271, signature, console.log, channel.payee);
 } else {
   closeSig = `0x${signature.toString('hex')}`;
 }

@@ -69,6 +69,9 @@ BUYER         ?= bob
 BUYER_ACCOUNT ?= 0x1d0D858b3FE9DD4b73EC5c69587a36f353882bd7
 BOB_ACCOUNT   := 0x1d0D858b3FE9DD4b73EC5c69587a36f353882bd7
 
+# The most bob's account lets the relayer collect for gas (USDC units): 2 USDC.
+GAS_CAP       ?= 2000000
+
 # A swarm and the service it buys from (checkpoint 14).
 MEMBER        ?= llama-3b.alice.queue.eth
 
@@ -248,7 +251,21 @@ swarm: ## Run bob's research swarm on :4022, buying from MEMBER (alice's provide
 
 .PHONY: margin
 margin: ## Print the research swarm's sales, costs and margin
-	cd ../agents && node src/swarm/margin.ts research
+	cd ../agents && ACCOUNT=$(BOB_ACCOUNT) node src/swarm/margin.ts research
+
+##@ bob pays his own gas (checkpoint 14d)
+
+.PHONY: link-usdc-infra
+link-usdc-infra: ## Link USDC to the relayer and the facilitator, so agents can pay their gas back to them (once)
+	cd ../agents && node src/relayer/linkUsdc.ts relayer && node src/relayer/linkUsdc.ts facilitator
+
+.PHONY: gas-allowance
+gas-allowance: ## bob's account lets the relayer collect up to GAS_CAP USDC units of gas (one PQ-signed call)
+	cd ../agents && node src/relayer/allowGas.ts bob $(BOB_ACCOUNT) $(GAS_CAP)
+
+.PHONY: collect-gas
+collect-gas: ## Collect bob's gas debts now (the swarm does it every 10 min); MIN=0 to collect any amount
+	cd ../agents && node src/relayer/collectGas.ts bob $(BOB_ACCOUNT) $(if $(MIN),--min $(MIN),)
 
 .PHONY: publish-bob
 publish-bob: ## Publish bob's registration file (adds research), signed by his PQ key (then make namer-once)
@@ -273,8 +290,48 @@ buy-research: ## carol (plain wallet) asks research.bob.queue.eth 3 questions
 buy: check-BUYER_ACCOUNT ## BUYER looks up SERVICE.AGENT.queue.eth, opens a channel (or reuses one), makes 3 paid calls
 	cd ../agents && node src/buyer/main.ts $(BUYER) $(BUYER_ACCOUNT) $(SERVICE).$(AGENT).queue.eth
 
+.PHONY: buy-exact
+buy-exact: ## carol pays research.bob.queue.eth one question with Hedera `exact` (stock x402 client, no channel)
+	cd ../agents && node src/buyer/exact.ts carol research.bob.queue.eth "$(QUESTION)"
+
+##@ x402 exact: the facilitator and the public endpoint (checkpoint 14b)
+
+# The question buy-exact asks. Override: make buy-exact QUESTION="…"
+QUESTION ?= What should an AI agent check before paying another agent for work?
+# bob's record key (agents/.keys/bob-record.json): may set only queue.price, agent-context, agent-endpoint[x402].
+BOB_RECORD_KEY ?= 0x93b1b2318e161B566726936ea8538E1a78786967
+
+.PHONY: facilitator-address
+facilitator-address: ## Print the facilitator's address (makes its key once); fund it with make fund-wallet
+	@cd ../agents && node src/facilitator/main.ts --address
+
+.PHONY: facilitator
+facilitator: ## Run the x402 facilitator on 127.0.0.1:4020 (settles `exact` payments, pays their fees)
+	cd ../agents && node src/facilitator/main.ts
+
+.PHONY: tunnel
+tunnel: ## Give bob's swarm (:4022) a public https URL with a Cloudflare quick tunnel (needs cloudflared)
+	cloudflared tunnel --url http://localhost:4022
+
+.PHONY: set-endpoint
+set-endpoint: check-URL ## Point research.bob.queue.eth's x402 endpoint at URL (bob's record key, on Sepolia)
+	cd ../agents && node src/ens/setRecord.ts bob research 'agent-endpoint[x402]' $(URL)
+
+.PHONY: set-price
+set-price: check-PRICE ## Set research.bob.queue.eth's price by hand, e.g. PRICE="0.01 USDC / call"
+	cd ../agents && node src/ens/setRecord.ts bob research queue.price "$(PRICE)"
+
 ##@ Interactions: Sepolia
 
 .PHONY: fund-namer-sepolia
 fund-namer-sepolia: ## Send the Namer 0.05 Sepolia ETH for gas
 	cast send $(NAMER) --value 0.05ether --rpc-url sepolia --account $(SEPOLIA_ACCOUNT)
+
+.PHONY: ens-records
+ens-records: ## Add AGENT's ENSIP-31 payment preference (USDC on Hedera) to its existing names, as their owner
+	@set -- $$(cd ../agents && node src/ens/ownerRecords.ts $(AGENT)) && \
+		cast send $$1 $$2 --rpc-url sepolia --account $(SEPOLIA_ACCOUNT)
+
+.PHONY: fund-bob-record
+fund-bob-record: ## Send bob's record key 0.02 Sepolia ETH, so his swarm can re-price itself in ENS
+	cast send $(BOB_RECORD_KEY) --value 0.02ether --rpc-url sepolia --account $(SEPOLIA_ACCOUNT)

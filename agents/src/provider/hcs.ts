@@ -33,8 +33,11 @@ export async function createTopic(client: Client, submitKey: PrivateKey, memo: s
   return receipt.topicId!.toString();
 }
 
-/** One line of JSON per receipt. */
-export function receiptMessage(service: string, receipt: Receipt, digest: Hex): string {
+/** How an `exact` call was paid (server.ts's Paid). */
+export type PaidBy = { scheme: 'exact'; payer: string; transaction: string };
+
+/** One line of JSON per receipt. An `exact` call also names the transaction that paid it. */
+export function receiptMessage(service: string, receipt: Receipt, digest: Hex, paid?: PaidBy): string {
   return JSON.stringify({
     v: 1,
     service,
@@ -44,6 +47,7 @@ export function receiptMessage(service: string, receipt: Receipt, digest: Hex): 
     outputHash: receipt.outputHash,
     modelHash: receipt.modelHash,
     receipt: digest,
+    ...(paid ? { paid: { scheme: paid.scheme, payer: paid.payer, tx: paid.transaction } } : {}),
   });
 }
 
