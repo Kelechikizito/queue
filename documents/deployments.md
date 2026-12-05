@@ -11,9 +11,25 @@ Explorer: `https://hashscan.io/testnet/transaction/<tx hash>` · Mirror node: `h
 | Contract | Address | Hedera ID | Deploy tx | Checkpoint |
 |---|---|---|---|---|
 | `SlhDsaStepVerifier` | `0xE61137F388DB84725338cD4376849893C1868cfE` | `0.0.11729964` | `0xbb82671eef9b726618a703f256737ebe341151f9d23a33ccc37b61a698d5ca25` | 2b |
-| `AgentAccount` (alice) | `0x8426E7A67F2a3fc42cB3aC522CF1bd5ae9eB4757` | `0.0.11733310` | `0x208b11f40f283237b5735766ad86b9b8b7b30810a3ec90d9a093cb34a64af04a` | 6 |
+| `AgentAccount` (alice, through the factory; ERC-8004 #285, bond 1 USDC) | `0x02B6cC30dF2e3d1F3A64f5C220e958542706069E` | | `0xac84036d624b47dd5d9f4385a052d1b2b87c44fd4835b8967147b170cb23e429` (2.07M gas) | 10 |
+| `AgentAccount` (alice, checkpoint 6, made directly; replaced by the one above) | `0x8426E7A67F2a3fc42cB3aC522CF1bd5ae9eB4757` | `0.0.11733310` | `0x208b11f40f283237b5735766ad86b9b8b7b30810a3ec90d9a093cb34a64af04a` | 6 |
+| `AgentFactory` (min bond 1 USDC) | `0x198ECb0773E1e56411577596dD88D41D617206B0` | `0.0.11735605` | `0x9984ce674d4fc48a2243521c4b2d5689440b724d06b0dd7dee8a7e0556f1bc0f` | 10 |
+| `BondManager` (made by the factory; USDC linked) | `0x98aB1Ec558274fA9cBaD341ae381A17360a23a7C` | `0.0.11735606` | same tx | 10 |
+| `QueueDirectory` (owner: deployer, authority: Namer `0x2409…Bd29`) | `0x15e7eaEa79ae38f93A2F869ED3811BCAd1aC0723` | `0.0.11735571` | `0x683d6f9849631cf409797b0cd93e3d1845c0c773afc61b700aca24550f454610` | 10 |
 
-Deployer: `queue-hedera-portal` `0x87e388c48d5979c844f3db2e0d5014d0f2d755bf`.
+Deployer: `queue-hedera-portal` `0x87e388c48d5979c844f3db2e0d5014d0f2d755bf` (`0.0.11718963`).
+
+**alice signs up (checkpoint 10).**
+
+| What | Tx | Result |
+|---|---|---|
+| Deployer links USDC (`associate()`, HIP-719) | `0xf3145e52d237f711d57ee68234a6f86cc6d020ff2c3559432b9c980663cde95d` | 726,488 gas |
+| Circle faucet, 20 USDC | `0.0.11920-1796429239-704728341` | balance 20 USDC |
+| Approve the BondManager for 1 USDC | `0x88606d9f0908af52a97e352e27c9b5a7a684f4938b40ce0cd53a0e0a0f8ae487` | |
+| `AgentFactory.create`: account + USDC link + ERC-8004 #285 + bond | `0xac84036d624b47dd5d9f4385a052d1b2b87c44fd4835b8967147b170cb23e429` | 2,069,575 gas (node estimate 2.19M) |
+| Namer: `QueueDirectory.list` llama-70b.alice.queue.eth → token #1 | `0x8cc9b3c56152aaf8310aa6da9b58b73f8f7f549c82780a18166f17bb6905a4ba` | 333,046 gas |
+
+Minimum gas price was 2,100 gwei on 2026-12-05 (1,900 the day before); the Makefile sends 2,500.
 
 **Proof transactions (checkpoint 2b):**
 
@@ -57,6 +73,24 @@ Failed one-transaction check, `INSUFFICIENT_GAS` from the SHA-256 cap: `0x3aa229
 Registered 2026-12-04, tx [`0xb1bae5ac…94b5`](https://sepolia.etherscan.io/tx/0xb1bae5ac781f86a0c4cf4d67454d366c874528097a05741d52e7bef2417294b5)
 (block 12271923, 8.000021 MockUSDC). ENS contracts: `contract/lib/contracts-v2/contracts/deployments/sepolia` at
 `07e55a05`. Path a lookup takes: Universal Resolver `0xeEeE…EeEe` → root `0xb458…c43f` → `.eth` `0xd4eb…a8b4`.
+
+### Live contracts
+
+| Contract | Address | Deploy tx | Checkpoint |
+|---|---|---|---|
+| `QueueRegistrar` (owner `0xDBC2…d90F`, Namer `0x2409…Bd29`) | `0x284BFa7c48B6C556c0084881965Bfff0837423B6` | `0xb5ac51b20f2924c009ce3dcf25e8e1ef5317fbc1e344f669364c097bdbd34f55` (14.81M gas) | 10 |
+| `queue.eth`'s registry (UserRegistry proxy, made by the registrar) | `0x31be2B83BdC5a11E863265a66252652f9cDf5a3B` | same tx | 10 |
+
+`queue.eth`'s subregistry set to it: tx `0x8bd036d5c7d5aa9f5bdad4f34f895e5e92fc18c1bda6d48e6931d48c595b06e9`.
+First attempt ran out of gas (Foundry under-prices new state on Sepolia), txs `0x05088ab7…f2d8` and `0x9ad47c7a…e2`;
+nothing was created. `registerOperator` estimates 7.36M gas on Sepolia.
+
+### Names (made by the Namer `0x2409…Bd29`, checkpoint 10)
+
+| Name | Resolves to (Hedera, coin type 2147483944) | Tx | Gas |
+|---|---|---|---|
+| `alice.queue.eth` (resolver `0xfE69…1862`) | `0x02B6…069E` | [`0xb58e3b42…985d`](https://sepolia.etherscan.io/tx/0xb58e3b4269a9536d57c3b97e241c8188b1a12b4377a48dbf949dca73cc9f985d) (block 12272648) | 8,939,930 |
+| `llama-70b.alice.queue.eth` | `0x02B6…069E`, `queue.price` = `0.002 USDC / 1k tokens` | [`0xd2a09898…42e4`](https://sepolia.etherscan.io/tx/0xd2a098982ad9ddf2d9b6b861c08f696a4b1c5de6e96bc250be33585b62a542e4) (block 12272649) | 1,768,964 |
 
 ### Retired
 
