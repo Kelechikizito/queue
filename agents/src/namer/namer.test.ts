@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { decodeFunctionData } from 'viem';
 
-import { dnsEncode, ensip25Key, erc7930, operatorRecords, resolverAbi, serviceRecords } from './records.ts';
+import { dnsEncode, ensip25Key, erc7930, operatorRecords, parseErc7930List, paymentPreference, resolverAbi, serviceRecords } from './records.ts';
 import { isLabel, parseAgentUri, REGISTRATION_TYPE, toDataUri, validate, type Registration } from './registration.ts';
 
 const reg: Registration = {
@@ -57,10 +57,27 @@ test('records are only the setters QueueRegistrar accepts, on the right name', (
   ];
   for (const data of calls) {
     const { functionName, args } = decodeFunctionData({ abi: resolverAbi, data });
-    assert.ok(['setText', 'setAddress'].includes(functionName));
+    assert.ok(['setText', 'setAddress', 'setData'].includes(functionName));
     assert.ok([dnsEncode('alice.queue.eth'), dnsEncode('llama-70b.alice.queue.eth')].includes(args[0] as `0x${string}`));
   }
-  assert.equal(calls.length, 6 + 5);
+  assert.equal(calls.length, 7 + 6);
+});
+
+test('ENSIP-31: both names prefer USDC on Hedera testnet, as one ERC-7930 entry that parses back', () => {
+  const calls = [
+    ...operatorRecords('alice.queue.eth', reg, '0x8426E7A67F2a3fc42cB3aC522CF1bd5ae9eB4757', 271n, '0xcec4'),
+    ...serviceRecords('llama-70b.alice.queue.eth', reg.queue.services[0], '0x8426E7A67F2a3fc42cB3aC522CF1bd5ae9eB4757', '0x15e7eaEa79ae38f93A2F869ED3811BCAd1aC0723', 1n),
+  ].map((data) => decodeFunctionData({ abi: resolverAbi, data })).filter((c) => c.args[1] === 'payment-preference');
+  assert.equal(calls.length, 2);
+  // version 1, EVM, chain 296 (0x0128, 2 bytes), 20-byte USDC address
+  assert.equal(paymentPreference(), '0x00010000020128140000000000000000000000000000000000068cda');
+  assert.deepEqual(parseErc7930List(paymentPreference()), [{ chainType: 0, chainRef: 296n, address: '0x0000000000000000000000000000000000068cda' }]);
+  // The spec's own example: USDC on Ethereum, USDC on Base, native ETH.
+  const spec = '0x00010000010114a0b86991c6218b36c1d19d4a2e9eb0ce3606eb480001000002210514833589fcd6edb6e08f4c7c32d4f71b54bda0291300010000010100';
+  assert.deepEqual(parseErc7930List(spec)!.map((e) => [e.chainRef, e.address]), [
+    [1n, '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'], [8453n, '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'], [1n, '0x'],
+  ]);
+  assert.equal(parseErc7930List('0x0001000001'), null);
 });
 
 test('a service with an HCS topic gets a queue.hcs-topic record; a bad topic id is refused', () => {

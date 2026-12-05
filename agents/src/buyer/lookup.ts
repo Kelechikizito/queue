@@ -5,10 +5,11 @@
 //   llama-3b.alice.queue.eth   addr (Hedera) → the payee      queue.price, queue.model, agent-endpoint[x402], queue.hcs-topic
 //   alice.queue.eth            queue.pq-pubkey → the key that signs receipts
 
-import { hexToBytes, namehash, type Address, type Hex, type PublicClient } from 'viem';
+import { decodeFunctionResult, encodeFunctionData, hexToBytes, namehash, parseAbi, type Address, type Hex, type PublicClient } from 'viem';
 import { normalize } from 'viem/ens';
 
 import { resolveHederaAddress } from '../ens/hederaAddress.ts';
+import { dnsEncode, parseErc7930List, USDC_HEDERA } from '../namer/records.ts';
 import { parsePrice, type Price } from '../provider/price.ts';
 
 export type ServiceInfo = {
@@ -24,21 +25,47 @@ export type ServiceInfo = {
   operator: string;
   /** The operator's SLH-DSA public key: every receipt must verify against it. */
   operatorKey: Uint8Array;
+  /** ENSIP-31: whether the name lists USDC on Hedera testnet, null if it has no (valid) preference record. */
+  prefersUsdc?: boolean | null;
 };
 
 /** Reads ENS text records. A function, so tests can stand in for Sepolia. */
 export type TextReader = (name: string, key: string) => Promise<string | null>;
 export type AddressReader = (name: string) => Promise<Address | null>;
+/** Reads an ENSIP-24 data record (bytes), null if absent. */
+export type DataReader = (name: string, key: string) => Promise<Hex | null>;
 
-export function ensReaders(client: PublicClient): { text: TextReader; address: AddressReader } {
+const dataAbi = parseAbi(['function data(bytes32 node, string key) view returns (bytes)']);
+const universalAbi = parseAbi(['function resolve(bytes name, bytes data) view returns (bytes, address)']);
+
+export function ensReaders(client: PublicClient): { text: TextReader; address: AddressReader; data: DataReader } {
   return {
     text: (name, key) => client.getEnsText({ name: normalize(name), key }),
     address: (name) => resolveHederaAddress(client, name),
+    data: async (name, key) => {
+      const ur = client.chain?.contracts?.ensUniversalResolver?.address;
+      if (!ur) return null;
+      try {
+        const call = encodeFunctionData({ abi: dataAbi, functionName: 'data', args: [namehash(normalize(name)), key] });
+        const [out] = await client.readContract({ address: ur, abi: universalAbi, functionName: 'resolve', args: [dnsEncode(normalize(name)), call] });
+        const value = decodeFunctionResult({ abi: dataAbi, functionName: 'data', data: out });
+        return value === '0x' ? null : value;
+      } catch {
+        return null;
+      }
+    },
   };
 }
 
+/** ENSIP-31: does `value` list USDC on Hedera testnet? Null if there's no record, or it doesn't parse. */
+export function listsUsdc(value: Hex | null): boolean | null {
+  const entries = value ? parseErc7930List(value) : null;
+  if (!entries) return null;
+  return entries.some((e) => e.chainType === 0 && e.chainRef === 296n && e.address.toLowerCase() === USDC_HEDERA.toLowerCase());
+}
+
 /** Looks the service up. Throws if anything a payment depends on is missing or malformed. */
-export async function lookupService(name: string, read: { text: TextReader; address: AddressReader }): Promise<ServiceInfo> {
+export async function lookupService(name: string, read: { text: TextReader; address: AddressReader; data?: DataReader }): Promise<ServiceInfo> {
   name = normalize(name);
   const operator = name.slice(name.indexOf('.') + 1);
   const [payee, endpoint, price, model, hcsTopic, scheme, pk] = await Promise.all([
@@ -67,5 +94,6 @@ export async function lookupService(name: string, read: { text: TextReader; addr
     hcsTopic: hcsTopic || null,
     operator,
     operatorKey: hexToBytes(pk as Hex),
+    prefersUsdc: read.data ? listsUsdc(await read.data(name, 'payment-preference')) : null,
   };
 }
