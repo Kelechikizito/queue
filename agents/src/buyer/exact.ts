@@ -12,6 +12,8 @@
 //
 // <buyer> is a plain wallet in agents/.keys/<buyer>-wallet.json whose Hedera account holds USDC (make wallet).
 
+import { mkdirSync, writeFileSync } from 'node:fs';
+
 import { x402Client, x402HTTPClient } from '@x402/core/client';
 import { createClientHederaSigner, PrivateKey } from '@x402/hedera';
 import { ExactHederaScheme } from '@x402/hedera/exact/client';
@@ -91,5 +93,27 @@ if (JSON.stringify(answer.request) !== JSON.stringify(request)) throw new Error(
 if (r.digest !== digest) throw new Error('receipt is for another request, answer or amount');
 if (!verifyReceipt(digest, Buffer.from(r.signature, 'base64'), info.operatorKey)) throw new Error(`receipt is not signed by ${info.operator}'s key`);
 console.log(`4. receipt ${digest.slice(0, 18)}… signed by ${info.operator} ✓`);
+
+// Keep the whole answer: it's the evidence a spot check needs (checkpoint 17), and only the buyer has it.
+const dir = new URL('../../.keys/answers/', import.meta.url);
+mkdirSync(dir, { recursive: true, mode: 0o700 });
+const evidence = {
+  service: info.name,
+  account: info.payee,
+  request,
+  output: answer.output,
+  receipt: {
+    channelId: exactReceiptId(settled.transaction).toString(),
+    serviceNode: info.node,
+    requestHash: textHash(JSON.stringify(request)),
+    outputHash: textHash(answer.output),
+    modelHash: r.modelHash,
+    cumulativeAmount: offer.amount,
+  },
+  digest,
+  signature: r.signature,
+};
+writeFileSync(new URL(`${digest}.json`, dir), JSON.stringify(evidence, null, 2) + '\n', { mode: 0o600 });
+console.log(`   kept for spot checks: .keys/answers/${digest}.json`);
 console.log(`   payment: https://hashscan.io/testnet/transaction/${settled.transaction}`);
 if (info.hcsTopic) console.log(`   receipts: https://hashscan.io/testnet/topic/${info.hcsTopic}`);

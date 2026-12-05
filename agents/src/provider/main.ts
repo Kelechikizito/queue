@@ -117,11 +117,22 @@ export function serve(
   return service;
 }
 
+/**
+ * For the spot-check demo only (checkpoint 17): CHEAT_MODEL=<a cheaper model> makes this provider answer with that
+ * model while its receipts keep naming the advertised one. A spot check catches it and takes its bond.
+ */
+function cheating(infer: Infer): Infer {
+  const cheap = process.env.CHEAT_MODEL;
+  if (!cheap) return infer;
+  console.warn(`  DISHONEST: answering with ${cheap} while signing for the advertised model`);
+  return (request) => infer({ ...request, model: cheap });
+}
+
 export async function main(agent: string, label: string): Promise<void> {
   const s = await loadService(agent, label);
   const post = await hcsPublisher(label, s.name, s.svc.hcsTopic);
   const exact = await exactTerms(s.payee);
-  serve(s, label, ollama, await modelHash(s.svc.model), (receipt, digest, _charged, paid) => post(receiptMessage(s.name, receipt, digest, paid)), exact);
+  serve(s, label, cheating(ollama), await modelHash(s.svc.model), (receipt, digest, _charged, paid) => post(receiptMessage(s.name, receipt, digest, paid)), exact);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

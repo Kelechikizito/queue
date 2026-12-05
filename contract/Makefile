@@ -71,6 +71,8 @@ BOB_ACCOUNT   := 0x1d0D858b3FE9DD4b73EC5c69587a36f353882bd7
 
 # The most bob's account lets the relayer collect for gas (USDC units): 2 USDC.
 GAS_CAP       ?= 2000000
+# The cheaper model a dishonest provider swaps in (make provider-cheat).
+CHEAT_MODEL   ?= llama3.2:1b
 
 # A swarm and the service it buys from (checkpoint 14).
 MEMBER        ?= llama-3b.alice.queue.eth
@@ -238,6 +240,20 @@ publish-agent: ## Publish AGENT's registration file to ERC-8004, signed by its P
 .PHONY: provider
 provider: ## Run SERVICE's provider server (needs Ollama running with its model pulled)
 	cd ../agents && node src/provider/main.ts $(AGENT) $(SERVICE)
+
+##@ Spot checks (checkpoint 17)
+
+.PHONY: set-spot-checker
+set-spot-checker: ## The BondManager's owner (you) makes the relayer the spot-checker (once, after deploying)
+	cast send $(BOND_MANAGER) "setSpotChecker(address)" $(RELAYER) $(HEDERA_SEND) --gas-limit 200000
+
+.PHONY: spot-check
+spot-check: ## Re-run the newest kept answer (or ANSWER=<file>) and report; SLASH=1 to take a liar's bond
+	cd ../agents && node src/spotcheck/main.ts $(if $(ANSWER),$(ANSWER),--latest) $(if $(SLASH),--slash,)
+
+.PHONY: provider-cheat
+provider-cheat: ## Run SERVICE's provider DISHONESTLY: answers with CHEAT_MODEL, signs for the advertised one (demo)
+	cd ../agents && CHEAT_MODEL=$(CHEAT_MODEL) node src/provider/main.ts $(AGENT) $(SERVICE)
 
 .PHONY: close-channel
 close-channel: check-CHANNEL ## Settle CHANNEL with the newest voucher SERVICE holds

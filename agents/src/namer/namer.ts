@@ -6,7 +6,11 @@
 //      <service>.<label>.queue.eth with its records, including the ENSIP-25 link to that token
 //
 // Every step checks the chain first and skips what is already done, so a crash or rerun is safe. An update can
-// add services; it never renames the operator or removes a service (pruning is checkpoint 17).
+// add services; it never renames the operator or removes a service.
+//
+// For every Slashed on the BondManager (a spot check caught the account lying, checkpoint 17) it prunes: each of
+// the account's services is delisted from QueueDirectory and its <service>.<label>.queue.eth name removed. A
+// slashed account has no bond, so its later updates are ignored and it can't come back by itself.
 // Its key (agents/.keys/namer.json) pays gas on both chains and can only name, list and prune.
 //
 //   cd agents && SEPOLIA_RPC_URL=… node src/namer/namer.ts [--once]
@@ -46,13 +50,22 @@ const operatorCreated = parseAbiItem(
 /** ERC-8004: the owner of an agent entry changed its registration file. */
 const uriUpdated = parseAbiItem('event URIUpdated(uint256 indexed agentId, string newURI, address indexed updatedBy)');
 
-const identityAbi = parseAbi(['function ownerOf(uint256 agentId) view returns (address)']);
+/** BondManager: a spot check proved a lie and took the account's bond. */
+const slashed = parseAbiItem(
+  'event Slashed(address indexed account, bytes32 indexed receiptDigest, bytes32 claimedOutputHash, bytes32 checkedOutputHash, uint256 amount, address buyer, uint256 toBuyer)',
+);
+
+const identityAbi = parseAbi([
+  'function ownerOf(uint256 agentId) view returns (address)',
+  'function tokenURI(uint256 agentId) view returns (string)',
+]);
 const bondAbi = parseAbi(['function bondOf(address account) view returns (uint256)']);
-const accountAbi = parseAbi(['function publicKey() view returns (bytes)']);
+const accountAbi = parseAbi(['function publicKey() view returns (bytes)', 'function I_AGENT_ID() view returns (uint256)']);
 
 const directoryAbi = parseAbi([
   'function list(string ensName, address account, string context, string x402Endpoint) returns (uint256)',
   'function serviceOf(bytes32 serviceNode) view returns (uint256 tokenId, address account)',
+  'function delist(bytes32 serviceNode)',
   'error QueueDirectory__NotNamer()',
   'error QueueDirectory__AlreadyListed(bytes32 serviceNode, uint256 tokenId)',
 ]);
@@ -61,6 +74,7 @@ const registrarAbi = parseAbi([
   'struct Operator { address registry; address resolver; }',
   'function registerOperator(string label, address owner, address recordKey, bytes[] records) returns (address, address)',
   'function registerService(string operatorLabel, string serviceLabel, bytes[] records)',
+  'function pruneService(string operatorLabel, string serviceLabel)',
   'function operatorOf(string label) view returns (Operator)',
   'error QueueRegistrar__NotNamer()',
   'error QueueRegistrar__OperatorExists(string label)',
@@ -119,6 +133,11 @@ export async function handle(h: Chain, s: Chain, e: Created, log = console.log):
   const { label, ensOwner, recordKey, services } = reg.queue;
   const operatorName = `${label}.${PARENT}`;
   log(`${e.event} ${e.tx}: ${operatorName} → account ${e.account}, ERC-8004 #${e.agentId}`);
+  // A slashed account lost its bond: replaying its old events must not list it again.
+  if ((await h.client.readContract({ address: BOND_MANAGER, abi: bondAbi, functionName: 'bondOf', args: [e.account] })) === 0n) {
+    log('  no bond (slashed): skipped');
+    return;
+  }
 
   const op = (await s.client.readContract({ address: REGISTRAR, abi: registrarAbi, functionName: 'operatorOf', args: [label] })) as {
     registry: Address;
@@ -161,6 +180,38 @@ export async function handle(h: Chain, s: Chain, e: Created, log = console.log):
   }
 }
 
+/**
+ * Takes a slashed account's services off Queue: delists each from QueueDirectory and removes its ENS name.
+ * Its services are read from its own ERC-8004 registration file. Idempotent, like `handle`.
+ */
+export async function prune(h: Chain, s: Chain, account: Address, tx: Hash, log = console.log): Promise<void> {
+  const agentId = await h.client.readContract({ address: account, abi: accountAbi, functionName: 'I_AGENT_ID' });
+  const uri = await h.client.readContract({ address: IDENTITY_REGISTRY, abi: identityAbi, functionName: 'tokenURI', args: [agentId] });
+  const reg = parseAgentUri(uri);
+  const { label } = reg.queue;
+  const operatorName = `${label}.${PARENT}`;
+  log(`Slashed ${tx}: ${operatorName} (account ${account}) caught lying, pruning its services`);
+
+  // Only prune names that pay this account: a label someone else holds is not this account's to lose.
+  const owner = await resolveHederaAddress(s.client, operatorName);
+  const ownsName = owner?.toLowerCase() === account.toLowerCase();
+  const { registry } = (await s.client.readContract({ address: REGISTRAR, abi: registrarAbi, functionName: 'operatorOf', args: [label] })) as {
+    registry: Address;
+  };
+
+  for (const svc of reg.queue.services) {
+    const name = `${svc.label}.${operatorName}`;
+    const [tokenId, listed] = (await h.client.readContract({ address: DIRECTORY, abi: directoryAbi, functionName: 'serviceOf', args: [namehash(name)] })) as [bigint, Address];
+    if (tokenId !== 0n && listed.toLowerCase() === account.toLowerCase()) {
+      log(`  delisted ${name} (token #${tokenId}): ${await send(h, DIRECTORY, directoryAbi, 'delist', [namehash(name)])}`);
+    }
+    if (ownsName && registry !== zeroAddress) {
+      const named = await s.client.readContract({ address: registry, abi: registryAbi, functionName: 'getOwner', args: [labelId(svc.label)] });
+      if (named !== zeroAddress) log(`  removed ${name}: ${await send(s, REGISTRAR, registrarAbi, 'pruneService', [label, svc.label])}`);
+    }
+  }
+}
+
 /** A label's id in an ENSv2 registry: its labelhash. */
 const labelId = (label: string): bigint => BigInt(keccak256(toBytes(label)));
 
@@ -187,15 +238,20 @@ async function catchUp(h: Chain, s: Chain): Promise<void> {
   const head = await h.client.getBlockNumber();
   for (let from = loadCursor(); from <= head; from += LOG_CHUNK) {
     const to = from + LOG_CHUNK - 1n > head ? head : from + LOG_CHUNK - 1n;
-    const [created, updated] = await Promise.all([
+    const [created, updated, caught] = await Promise.all([
       h.client.getLogs({ address: FACTORY, event: operatorCreated, fromBlock: from, toBlock: to }),
       h.client.getLogs({ address: IDENTITY_REGISTRY, event: uriUpdated, fromBlock: from, toBlock: to }),
+      h.client.getLogs({ address: BOND_MANAGER, event: slashed, fromBlock: from, toBlock: to }),
     ]);
-    const logs = [...created, ...updated].sort((a, b) =>
+    const logs = [...created, ...updated, ...caught].sort((a, b) =>
       a.blockNumber === b.blockNumber ? a.logIndex! - b.logIndex! : a.blockNumber! < b.blockNumber! ? -1 : 1,
     );
     for (const l of logs) {
       try {
+        if (l.eventName === 'Slashed') {
+          await prune(h, s, (l.args as { account: Address }).account, l.transactionHash!);
+          continue;
+        }
         let e: Created | null;
         if (l.eventName === 'OperatorCreated') {
           const a = l.args as { account: Address; agentId: bigint; pk: Hex; agentURI: string };
@@ -216,7 +272,7 @@ async function catchUp(h: Chain, s: Chain): Promise<void> {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { hedera, sepolia: sep } = chains();
-  console.log(`Namer ${hedera.wallet.account!.address}: watching AgentFactory ${FACTORY} and ERC-8004 from block ${loadCursor()}`);
+  console.log(`Namer ${hedera.wallet.account!.address}: watching AgentFactory ${FACTORY}, ERC-8004 and slashes from block ${loadCursor()}`);
   await catchUp(hedera, sep);
   if (!process.argv.includes('--once')) {
     for (;;) {
