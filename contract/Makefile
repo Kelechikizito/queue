@@ -326,7 +326,11 @@ facilitator: ## Run the x402 facilitator on 127.0.0.1:4020 (settles `exact` paym
 	cd ../agents && node src/facilitator/main.ts
 
 .PHONY: tunnel
-tunnel: ## Give bob's swarm (:4022) a public https URL with a Cloudflare quick tunnel (needs cloudflared)
+tunnel: check-NGROK_DOMAIN ## Give bob's swarm (:4022) its fixed public URL, https://NGROK_DOMAIN (needs ngrok)
+	ngrok http 4022 --url=$(NGROK_DOMAIN)
+
+.PHONY: tunnel-quick
+tunnel-quick: ## A throwaway public URL for bob's swarm (Cloudflare quick tunnel; changes on every start)
 	cloudflared tunnel --url http://localhost:4022
 
 .PHONY: set-endpoint
@@ -336,6 +340,20 @@ set-endpoint: check-URL ## Point research.bob.queue.eth's x402 endpoint at URL (
 .PHONY: set-price
 set-price: check-PRICE ## Set research.bob.queue.eth's price by hand, e.g. PRICE="0.01 USDC / call"
 	cd ../agents && node src/ens/setRecord.ts bob research queue.price "$(PRICE)"
+
+##@ The app (frontend/, checkpoint 18)
+
+.PHONY: app-wallets
+app-wallets: ## Make the demo wallet and the guardian relay (once) and print their addresses to fund
+	@cd ../agents && node src/app/appWallets.ts
+
+.PHONY: app-env
+app-env: ## Print the app's secret settings, to paste into Vercel (keep them out of chats and commits)
+	@cd ../agents && node src/app/appWallets.ts --env
+
+.PHONY: app
+app: ## Build and run the app locally on :3000, with the app's keys from agents/.keys
+	cd ../frontend && pnpm build && env $$(cd ../agents && node src/app/appWallets.ts --env) pnpm start
 
 ##@ Interactions: Sepolia
 
