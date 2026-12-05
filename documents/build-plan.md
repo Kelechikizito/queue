@@ -61,7 +61,7 @@ Rules:
 - [x] 14c — ENSIP-31 payment preference (USDC on Hedera) on every name; ENSIP-28 moves to the fresh deploy (22)
 - [x] 14d — bob pays his own gas: meter + capped USDC allowance, collected by the relayer (−0.124 USDC after the one-time allowance)
 - [x] 15 — Policy and pending actions (stored in the contract): unknown calls held; deploys at 22
-- [ ] 16 — Passkey approve and freeze
+- [x] 16 — Passkey approve and freeze: approve/reject/freeze/tighten; loosening needs both keys; deploys at 22
 - [ ] 17 — Spot checks, slashing, removing a name; escrow closes for what the receipts show
 - [ ] 18 — The app: directory, live buy-and-receipt demo, guardian page, hosted (was 18–20)
 - [ ] 21 — Contract audit
@@ -424,6 +424,11 @@ voucher (what its receipts show), so a buyer stops paying the unused part of the
 
 **Verified at the stop.** A dishonest third provider (`carol`) is caught, loses its bond, and the Namer removes its
 subname and delists it.
+
+**Decided (2026-12-05).** The whole bond goes for one lie, only for a receipt whose PQ signature was checked on-chain;
+the harmed channel buyer is paid back first. Buyers keep answers as evidence; the spot-checker re-runs twice and
+accuses only when sure. Withdrawal and reputation records are cut. The live demo with carol runs at checkpoint 22,
+after the redeploy. Guide: [checkpoint-17-guide.md](checkpoints/checkpoint-17-guide.md).
 
 ---
 
