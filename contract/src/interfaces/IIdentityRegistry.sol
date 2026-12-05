@@ -8,6 +8,7 @@ pragma solidity 0.8.30;
 ///      clears `agentWallet`, which is why each `AgentAccount` registers itself.
 interface IIdentityRegistry {
     function register(string memory agentURI) external returns (uint256 agentId);
+    function setAgentURI(uint256 agentId, string calldata newURI) external;
     function ownerOf(uint256 agentId) external view returns (address);
     function getAgentWallet(uint256 agentId) external view returns (address);
     function tokenURI(uint256 agentId) external view returns (string memory);

@@ -11,6 +11,7 @@ import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
 import {IIdentityRegistry} from "src/interfaces/IIdentityRegistry.sol";
 import {MockHts} from "test/utils/AccountMocks.sol";
 import {MockUsdc} from "test/utils/FactoryMocks.sol";
+import {Policies} from "test/utils/Policies.sol";
 
 /// @dev A post-quantum voucher, end to end, with the real step verifier and a real SLH-DSA signature from our JS
 ///      code (`agents/src/channel/voucher.ts`): the buyer's `AgentAccount` opens a channel, its key signs
@@ -67,7 +68,16 @@ contract ChannelVoucherNobleTest is Test {
         node = vm.parseJsonBytes32(json, ".serviceNode");
         owed = vm.parseJsonUint(json, ".cumulativeAmount");
 
-        buyer = new AgentAccount(verifier, pk, address(usdc), IIdentityRegistry(address(0)), "");
+        buyer = new AgentAccount(
+            verifier,
+            pk,
+            address(usdc),
+            IIdentityRegistry(address(0)),
+            "",
+            address(escrow),
+            Policies.unlimited(),
+            Policies.noGuardian()
+        );
         usdc.mint(address(buyer), DEPOSIT);
         // The buyer's own calls (approve, open) are PQ-signed `execute`s, covered by ChannelPaymentTest.
         vm.startPrank(address(buyer));
@@ -110,7 +120,7 @@ contract ChannelVoucherNobleTest is Test {
 
         // ACT: the payee settles; the escrow asks the buyer's account (ERC-1271), so no signature is passed
         vm.prank(payee);
-        escrow.close(1, owed, "");
+        escrow.close(1, owed, owed, "");
 
         // ASSERT
         assertEq(uint8(status), uint8(SlhDsaStepVerifier.Status.Verified), "real voucher signature not verified");
@@ -123,7 +133,7 @@ contract ChannelVoucherNobleTest is Test {
         // ACT / ASSERT: the signature exists off-chain but nobody ran it through the verifier
         vm.expectRevert(ChannelEscrow.ChannelEscrow__BadVoucher.selector);
         vm.prank(payee);
-        escrow.close(1, owed, "");
+        escrow.close(1, owed, owed, "");
     }
 
     function testCheckedVoucherCannotBeRaised() public {
@@ -133,7 +143,7 @@ contract ChannelVoucherNobleTest is Test {
         // ACT / ASSERT: verified for 3 USDC, claimed 4
         vm.expectRevert(ChannelEscrow.ChannelEscrow__BadVoucher.selector);
         vm.prank(payee);
-        escrow.close(1, owed + 1e6, "");
+        escrow.close(1, owed + 1e6, owed + 1e6, "");
     }
 
     /*//////////////////////////////////////////////////////////////

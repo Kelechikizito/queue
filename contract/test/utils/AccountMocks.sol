@@ -54,3 +54,18 @@ contract Reenterer {
         require(ok, "re-entry blocked");
     }
 }
+
+/// @dev A token whose `transfer` tries to run another signed call on the account that called it.
+contract ReentrantToken {
+    bytes public s_next;
+
+    function arm(bytes calldata call) external {
+        s_next = call;
+    }
+
+    function transfer(address, uint256) external returns (bool) {
+        (bool ok,) = msg.sender.call(s_next);
+        require(ok, "re-entry blocked");
+        return true;
+    }
+}

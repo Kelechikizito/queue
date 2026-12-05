@@ -5,11 +5,13 @@ import {Test} from "forge-std/Test.sol";
 
 import {AgentAccount} from "src/AgentAccount.sol";
 import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
-import {Recorder} from "test/utils/AccountMocks.sol";
+import {MockHts} from "test/utils/AccountMocks.sol";
+import {MockUsdc} from "test/utils/FactoryMocks.sol";
+import {Policies} from "test/utils/Policies.sol";
 
 /// @dev The whole path with real signatures: our JS code (`agents/src/account/`) built each message and
 ///      signed it with SLH-DSA, the real step verifier checks it in the planned steps, and the account
-///      executes it. Regenerate with `cd agents && node src/account/writeAccountFixture.ts`.
+///      holds it (HBAR is outside every policy) or executes it (a USDC transfer within policy). Regenerate with `cd agents && node src/account/writeAccountFixture.ts`.
 contract AgentAccountNobleTest is Test {
     /*//////////////////////////////////////////////////////////////
                             STATE VARIABLES
@@ -25,6 +27,7 @@ contract AgentAccountNobleTest is Test {
     bytes internal pk;
     bytes internal ctx;
     address internal target;
+    address internal bob;
 
     /*//////////////////////////////////////////////////////////////
                                  SETUP
@@ -35,14 +38,25 @@ contract AgentAccountNobleTest is Test {
         pk = vm.parseJsonBytes(json, ".pk");
         ctx = vm.parseJsonBytes(json, ".ctx");
         target = vm.parseJsonAddress(json, ".target");
+        bob = vm.parseJsonAddress(json, ".bob");
+
+        // `target` is the account's USDC, linked through a stand-in for Hedera's token service.
+        vm.etch(address(0x167), type(MockHts).runtimeCode);
+        vm.store(address(0x167), bytes32(0), bytes32(uint256(22)));
+        vm.etch(target, type(MockUsdc).runtimeCode);
 
         verifier = new SlhDsaStepVerifier();
 
         /// @dev The JS side signed for this exact address, so the account must live there.
         address at = vm.parseJsonAddress(json, ".account");
-        deployCodeTo("AgentAccount.sol:AgentAccount", abi.encode(verifier, pk, address(0), address(0), ""), at);
+        deployCodeTo(
+            "AgentAccount.sol:AgentAccount",
+            abi.encode(verifier, pk, target, address(0), "", address(0), Policies.unlimited(), Policies.noGuardian()),
+            at
+        );
         account = AgentAccount(payable(at));
         vm.deal(at, 5e8);
+        MockUsdc(target).mint(at, 10e6);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -59,24 +73,28 @@ contract AgentAccountNobleTest is Test {
         }
     }
 
-    function testSignedHbarTransferExecutes() public {
+    function testSignedHbarTransferIsHeld() public {
         // ARRANGE
         (uint256 nonce, uint256 value, bytes memory data, bytes32 message, bytes memory sig, uint256[] memory layers) =
             _call(0);
         _verifyInSteps(message, sig, layers);
 
         // ACT
+        vm.expectEmit(true, true, false, true, address(account));
+        emit AgentAccount.ActionHeld(
+            nonce, target, value, data, AgentAccount.Hold.SendsHbar, block.timestamp + account.PENDING_TTL()
+        );
         account.execute(target, value, data, nonce);
 
         // ASSERT
-        assertEq(target.balance, 1e8, "1 HBAR did not arrive");
+        assertEq(target.balance, 0, "held HBAR moved");
+        assertTrue(account.isPending(nonce), "not held");
         assertEq(account.getNonce(), 1, "nonce did not move on");
     }
 
-    function testSignedContractCallExecutes() public {
+    function testSignedUsdcTransferExecutes() public {
         // ARRANGE
-        testSignedHbarTransferExecutes();
-        vm.etch(target, type(Recorder).runtimeCode);
+        testSignedHbarTransferIsHeld();
         (uint256 nonce, uint256 value, bytes memory data, bytes32 message, bytes memory sig, uint256[] memory layers) =
             _call(1);
         _verifyInSteps(message, sig, layers);
@@ -85,7 +103,8 @@ contract AgentAccountNobleTest is Test {
         bytes memory result = account.execute(target, value, data, nonce);
 
         // ASSERT
-        assertEq(abi.decode(result, (uint256)), 42, "call did not run");
+        assertTrue(abi.decode(result, (bool)), "transfer did not run");
+        assertEq(MockUsdc(target).balanceOf(bob), 2e6, "bob was not paid");
         assertEq(account.getNonce(), 2, "nonce did not move on");
     }
 

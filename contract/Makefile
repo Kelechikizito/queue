@@ -36,6 +36,12 @@ STEP_VERIFIER     := 0xE61137F388DB84725338cD4376849893C1868cfE
 IDENTITY_REGISTRY := 0x8004A818BFB912233c491871b3d84c89A494BD9e
 USDC              := 0x0000000000000000000000000000000000068cDa
 MIN_BOND          := 1000000
+# A new agent's starting spending policy, in USDC units: (max per channel, max out per day, max approval).
+# 2 USDC, 5 USDC, 2 USDC. Anything past it is held for a human (checkpoint 15).
+POLICY            ?= (2000000,5000000,2000000)
+# The human's passkey public key (x,y), enrolled on the guardian page (checkpoint 18). Zero: no guardian, so held
+# calls can only expire or be cancelled (checkpoint 16).
+GUARDIAN          ?= (0x0000000000000000000000000000000000000000000000000000000000000000,0x0000000000000000000000000000000000000000000000000000000000000000)
 
 # Live on Hedera testnet since checkpoint 10 (documents/deployments.md). Override on the command line if redeployed.
 FACTORY       ?= 0x198ECb0773E1e56411577596dD88D41D617206B0
@@ -146,7 +152,7 @@ ci: fmt-check sizes test ## Everything a reviewer would run, in order
 .PHONY: deploy-factory
 deploy-factory: ## Deploy AgentFactory (+ its BondManager, which links USDC)
 	forge create src/AgentFactory.sol:AgentFactory $(HEDERA_SEND) --broadcast --gas-limit 3500000 \
-		--constructor-args $(STEP_VERIFIER) $(IDENTITY_REGISTRY) $(USDC) $(MIN_BOND)
+		--constructor-args $(STEP_VERIFIER) $(IDENTITY_REGISTRY) $(USDC) $(ESCROW) $(MIN_BOND)
 
 .PHONY: deploy-directory
 deploy-directory: ## Deploy QueueDirectory (owner: HEDERA_SENDER, authority: NAMER)
@@ -188,11 +194,11 @@ approve-bond: check-BOND_MANAGER ## Let the BondManager take MIN_BOND USDC from 
 
 .PHONY: create-agent
 create-agent: check-FACTORY check-PK check-URI ## Create AGENT's AgentAccount through the factory (posts MIN_BOND)
-	cast send $(FACTORY) "create(bytes,string,uint256)" $(PK) "$(URI)" $(MIN_BOND) $(HEDERA_SEND) --gas-limit 3000000
+	cast send $(FACTORY) "create(bytes,string,uint256,(uint64,uint64,uint64),(bytes32,bytes32))" $(PK) "$(URI)" $(MIN_BOND) "$(POLICY)" "$(GUARDIAN)" $(HEDERA_SEND) --gas-limit 6000000
 
 .PHONY: account-of
 account-of: check-FACTORY check-PK check-URI ## Print the AgentAccount address AGENT gets (or got) from create-agent
-	@cast call $(FACTORY) "accountOf(address,bytes,string)(address)" $(HEDERA_SENDER) $(PK) "$(URI)" --rpc-url $(HEDERA_RPC)
+	@cast call $(FACTORY) "accountOf(address,bytes,string,(uint64,uint64,uint64),(bytes32,bytes32))(address)" $(HEDERA_SENDER) $(PK) "$(URI)" "$(POLICY)" "$(GUARDIAN)" --rpc-url $(HEDERA_RPC)
 
 .PHONY: send-usdc
 send-usdc: check-TO check-AMOUNT ## Send AMOUNT USDC units (6 decimals) from HEDERA_ACCOUNT to TO

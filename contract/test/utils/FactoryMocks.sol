@@ -33,6 +33,11 @@ contract MockIdentityRegistry is ERC721 {
         s_uris[agentId] = agentURI;
     }
 
+    function setAgentURI(uint256 agentId, string calldata newURI) external {
+        require(msg.sender == ownerOf(agentId), "not the owner");
+        s_uris[agentId] = newURI;
+    }
+
     function getAgentWallet(uint256 agentId) external view returns (address) {
         return s_wallets[agentId];
     }

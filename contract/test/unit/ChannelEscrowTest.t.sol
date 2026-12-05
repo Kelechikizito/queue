@@ -268,6 +268,32 @@ contract ChannelEscrowTest is Test {
         assertEq(usdc.balanceOf(treasury), 0.1e6, "fee changed under an open channel");
     }
 
+    function testPayeeCanClaimLessThanTheVoucher() public {
+        // ARRANGE: the buyer signed 3 USDC ahead of use; the payee's receipts show 2.7 were used
+        uint256 id = _open();
+        bytes memory sig = _sign(id, 3e6);
+        uint256 before = usdc.balanceOf(buyer);
+
+        // ACT
+        vm.prank(payee);
+        escrow.close(id, 3e6, 2.7e6, sig);
+
+        // ASSERT
+        assertEq(usdc.balanceOf(payee), 2.7e6 - 0.027e6, "payee not paid what it claimed");
+        assertEq(usdc.balanceOf(buyer) - before, DEPOSIT - 2.7e6, "buyer paid for the unused hold");
+    }
+
+    function testPayeeCannotClaimMoreThanTheVoucher() public {
+        // ARRANGE
+        uint256 id = _open();
+        bytes memory sig = _sign(id, 3e6);
+
+        // ACT / ASSERT
+        vm.expectRevert(abi.encodeWithSelector(ChannelEscrow.ChannelEscrow__ClaimOverVoucher.selector, 3e6, 3e6 + 1));
+        vm.prank(payee);
+        escrow.close(id, 3e6, 3e6 + 1, sig);
+    }
+
     function testOnlyThePayeeCanClose() public {
         // ARRANGE: even the buyer, with its own valid (older) voucher
         uint256 id = _open();
@@ -276,7 +302,7 @@ contract ChannelEscrowTest is Test {
         // ACT / ASSERT
         vm.expectRevert(abi.encodeWithSelector(ChannelEscrow.ChannelEscrow__NotPayee.selector, payee));
         vm.prank(buyer);
-        escrow.close(id, 1e6, sig);
+        escrow.close(id, 1e6, 1e6, sig);
     }
 
     function testCloseRefusesAVoucherSignedBySomeoneElse() public {
@@ -288,7 +314,7 @@ contract ChannelEscrowTest is Test {
         // ACT / ASSERT
         vm.expectRevert(ChannelEscrow.ChannelEscrow__BadVoucher.selector);
         vm.prank(payee);
-        escrow.close(id, 3e6, sig);
+        escrow.close(id, 3e6, 3e6, sig);
     }
 
     function testCloseRefusesARaisedAmount() public {
@@ -299,7 +325,7 @@ contract ChannelEscrowTest is Test {
         // ACT / ASSERT
         vm.expectRevert(ChannelEscrow.ChannelEscrow__BadVoucher.selector);
         vm.prank(payee);
-        escrow.close(id, 4e6, sig);
+        escrow.close(id, 4e6, 4e6, sig);
     }
 
     function testCloseRefusesAVoucherFromAnotherChannel() public {
@@ -311,7 +337,7 @@ contract ChannelEscrowTest is Test {
         // ACT / ASSERT
         vm.expectRevert(ChannelEscrow.ChannelEscrow__BadVoucher.selector);
         vm.prank(payee);
-        escrow.close(second, 3e6, sig);
+        escrow.close(second, 3e6, 3e6, sig);
     }
 
     function testCloseRefusesAVoucherForAnotherEscrow() public {
@@ -323,7 +349,7 @@ contract ChannelEscrowTest is Test {
         // ACT / ASSERT
         vm.expectRevert(ChannelEscrow.ChannelEscrow__BadVoucher.selector);
         vm.prank(payee);
-        escrow.close(id, 3e6, sig);
+        escrow.close(id, 3e6, 3e6, sig);
     }
 
     function testCloseRefusesAfterExpiry() public {
@@ -336,7 +362,7 @@ contract ChannelEscrowTest is Test {
         // ACT / ASSERT
         vm.expectRevert(abi.encodeWithSelector(ChannelEscrow.ChannelEscrow__Expired.selector, expiresAt));
         vm.prank(payee);
-        escrow.close(id, 3e6, sig);
+        escrow.close(id, 3e6, 3e6, sig);
     }
 
     function testCloseWorksAtTheLastSecond() public {
@@ -360,14 +386,14 @@ contract ChannelEscrowTest is Test {
         // ACT / ASSERT
         vm.expectRevert(abi.encodeWithSelector(ChannelEscrow.ChannelEscrow__NotOpen.selector, id));
         vm.prank(payee);
-        escrow.close(id, 5e6, sig);
+        escrow.close(id, 5e6, 5e6, sig);
     }
 
     function testCloseRefusesAnUnknownChannel() public {
         // ACT / ASSERT
         vm.expectRevert(abi.encodeWithSelector(ChannelEscrow.ChannelEscrow__NotOpen.selector, 7));
         vm.prank(payee);
-        escrow.close(7, 1, "");
+        escrow.close(7, 1, 1, "");
     }
 
     function testClosePaysEvenIfTheServiceWasDelistedSince() public {
@@ -533,7 +559,7 @@ contract ChannelEscrowTest is Test {
     function _close(uint256 id, uint256 owed) internal {
         bytes memory sig = _sign(id, owed);
         vm.prank(payee);
-        escrow.close(id, owed, sig);
+        escrow.close(id, owed, owed, sig);
     }
 
     function _sign(uint256 id, uint256 owed) internal view returns (bytes memory) {

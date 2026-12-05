@@ -7,6 +7,7 @@ import {AgentAccount} from "src/AgentAccount.sol";
 import {AgentFactory} from "src/AgentFactory.sol";
 import {BondManager} from "src/BondManager.sol";
 import {MockUsdc} from "test/utils/FactoryMocks.sol";
+import {Policies} from "test/utils/Policies.sol";
 
 /// @dev The only thing the invariant fuzzer calls. Each call is a valid `create` from one of a few operators,
 ///      so every call must succeed (`fail_on_revert`). Ghost variables record what should be true.
@@ -56,7 +57,7 @@ contract FactoryHandler is Test {
         i_usdc.mint(operator, bond);
 
         vm.prank(operator);
-        AgentAccount account = i_factory.create(pk, uri, bond);
+        AgentAccount account = i_factory.create(pk, uri, bond, Policies.unlimited(), Policies.noGuardian());
 
         s_accounts.push(account);
         s_expectedBond[address(account)] = bond;

@@ -45,6 +45,8 @@ contract ChannelEscrow is Ownable2Step, EIP712, ReentrancyGuard {
     error ChannelEscrow__Expired(uint256 expiresAt);
     error ChannelEscrow__NotExpired(uint256 expiresAt);
     error ChannelEscrow__BadVoucher();
+    /// @dev The payee may claim less than the buyer's voucher, never more.
+    error ChannelEscrow__ClaimOverVoucher(uint256 voucher, uint256 claimed);
 
     /*//////////////////////////////////////////////////////////////
                            TYPE DECLARATIONS
@@ -173,20 +175,28 @@ contract ChannelEscrow is Ownable2Step, EIP712, ReentrancyGuard {
         I_USDC.safeTransferFrom(msg.sender, address(this), amount);
     }
 
-    /// @notice The payee settles with the buyer's newest voucher: it is paid that total (capped at the deposit)
-    ///         minus the fee, and the buyer gets the rest back.
-    /// @param signature The buyer's signature over `voucherDigest(channelId, cumulativeAmount)`. Ignored by an
+    /// @notice The payee settles with the buyer's newest voucher: it is paid what it claims (at most the voucher,
+    ///         capped at the deposit) minus the fee, and the buyer gets the rest back.
+    /// @dev Vouchers are signed ahead of use, so the newest one usually covers a call that never happened. The
+    ///      payee claims what its receipts show, and the buyer doesn't pay for the unused hold.
+    /// @param voucherAmount The running total the buyer's voucher signs.
+    /// @param claimed What the payee takes, at most `voucherAmount`.
+    /// @param signature The buyer's signature over `voucherDigest(channelId, voucherAmount)`. Ignored by an
     ///        `AgentAccount` buyer, whose SLH-DSA signature was checked in steps beforehand.
-    function close(uint256 channelId, uint256 cumulativeAmount, bytes calldata signature) external nonReentrant {
+    function close(uint256 channelId, uint256 voucherAmount, uint256 claimed, bytes calldata signature)
+        external
+        nonReentrant
+    {
         Channel storage channel = _openChannel(channelId);
         if (msg.sender != channel.payee) revert ChannelEscrow__NotPayee(channel.payee);
         if (block.timestamp > channel.expiresAt) revert ChannelEscrow__Expired(channel.expiresAt);
-        bytes32 digest = _voucherDigest(channelId, channel.serviceNode, cumulativeAmount);
+        if (claimed > voucherAmount) revert ChannelEscrow__ClaimOverVoucher(voucherAmount, claimed);
+        bytes32 digest = _voucherDigest(channelId, channel.serviceNode, voucherAmount);
         if (!SignatureChecker.isValidSignatureNowCalldata(channel.buyer, digest, signature)) {
             revert ChannelEscrow__BadVoucher();
         }
 
-        (uint256 paid, uint256 fee, uint256 refund) = settlementOf(channel.deposit, cumulativeAmount, channel.feeBps);
+        (uint256 paid, uint256 fee, uint256 refund) = settlementOf(channel.deposit, claimed, channel.feeBps);
         channel.status = Status.Closed;
         // forge-lint: disable-next-line(reentrancy-events) the only call before it is a read-only ERC-1271 check
         emit Closed(channelId, paid, fee, refund);

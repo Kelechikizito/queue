@@ -9,6 +9,7 @@ import {BondManager} from "src/BondManager.sol";
 import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
 import {IIdentityRegistry} from "src/interfaces/IIdentityRegistry.sol";
 import {MockHts, MockStepVerifier} from "test/utils/AccountMocks.sol";
+import {Policies} from "test/utils/Policies.sol";
 import {MockIdentityRegistry, MockUsdc} from "test/utils/FactoryMocks.sol";
 
 /// @dev For any operator, key, registration file and bond: the account lands where `accountOf` says, and the
@@ -41,6 +42,7 @@ contract AgentFactoryFuzzTest is Test {
             SlhDsaStepVerifier(address(new MockStepVerifier())),
             IIdentityRegistry(address(registry)),
             address(usdc),
+            makeAddr("escrow"),
             MIN_BOND
         );
         bonds = factory.I_BOND_MANAGER();
@@ -63,7 +65,7 @@ contract AgentFactoryFuzzTest is Test {
 
         // ACT
         vm.prank(operator);
-        AgentAccount account = factory.create(pk, uri, MIN_BOND);
+        AgentAccount account = factory.create(pk, uri, MIN_BOND, Policies.unlimited(), Policies.noGuardian());
 
         // ASSERT
         assertEq(address(account), predicted, "account not where accountOf said");
@@ -78,7 +80,7 @@ contract AgentFactoryFuzzTest is Test {
 
         // ACT
         vm.prank(operator);
-        AgentAccount account = factory.create(_pk(operator), "", bond);
+        AgentAccount account = factory.create(_pk(operator), "", bond, Policies.unlimited(), Policies.noGuardian());
 
         // ASSERT
         assertEq(bonds.bondOf(address(account)), bond, "bond not recorded in full");
@@ -90,12 +92,12 @@ contract AgentFactoryFuzzTest is Test {
         // ARRANGE
         bond = bound(bond, 0, MIN_BOND - 1);
         _fund(operator, WALLET);
-        address predicted = factory.accountOf(operator, _pk(operator), "");
+        address predicted = factory.accountOf(operator, _pk(operator), "", Policies.unlimited(), Policies.noGuardian());
 
         // ACT / ASSERT
         vm.expectRevert(abi.encodeWithSelector(BondManager.BondManager__BondTooSmall.selector, MIN_BOND, bond));
         vm.prank(operator);
-        factory.create(_pk(operator), "", bond);
+        factory.create(_pk(operator), "", bond, Policies.unlimited(), Policies.noGuardian());
         assertEq(predicted.code.length, 0, "a refused create left an account behind");
     }
 
@@ -111,7 +113,7 @@ contract AgentFactoryFuzzTest is Test {
 
     /// @dev External so the fuzzed calldata `uri` and memory `pk` can be passed to `accountOf` (calldata args).
     function accountOfCall(address operator, bytes calldata pk, string calldata uri) external view returns (address) {
-        return factory.accountOf(operator, pk, uri);
+        return factory.accountOf(operator, pk, uri, Policies.unlimited(), Policies.noGuardian());
     }
 
     /*//////////////////////////////////////////////////////////////

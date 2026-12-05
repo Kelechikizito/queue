@@ -10,6 +10,7 @@ import {BondManager} from "src/BondManager.sol";
 import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
 import {IIdentityRegistry} from "src/interfaces/IIdentityRegistry.sol";
 import {MockHts} from "test/utils/AccountMocks.sol";
+import {Policies} from "test/utils/Policies.sol";
 import {MockIdentityRegistry, MockUsdc} from "test/utils/FactoryMocks.sol";
 
 /// @dev An operator's whole start, with the real step verifier and a real SLH-DSA signature from our JS code:
@@ -56,7 +57,9 @@ contract AgentLifecycleTest is Test {
         verifier = new SlhDsaStepVerifier();
         registry = new MockIdentityRegistry();
         usdc = new MockUsdc();
-        factory = new AgentFactory(verifier, IIdentityRegistry(address(registry)), address(usdc), MIN_BOND);
+        factory = new AgentFactory(
+            verifier, IIdentityRegistry(address(registry)), address(usdc), makeAddr("escrow"), MIN_BOND
+        );
         bonds = factory.I_BOND_MANAGER();
 
         json = vm.readFile(FIXTURE);
@@ -77,7 +80,7 @@ contract AgentLifecycleTest is Test {
     function testFixtureIsForThisAccount() public {
         // ARRANGE
         _skipUnderCoverage();
-        address expected = factory.accountOf(alice, pk, URI);
+        address expected = factory.accountOf(alice, pk, URI, Policies.unlimited(), Policies.noGuardian());
 
         // ACT / ASSERT
         assertEq(
@@ -100,7 +103,7 @@ contract AgentLifecycleTest is Test {
 
         // ARRANGE: alice creates her agent
         vm.prank(alice);
-        AgentAccount account = factory.create(pk, URI, BOND);
+        AgentAccount account = factory.create(pk, URI, BOND, Policies.unlimited(), Policies.noGuardian());
         usdc.mint(address(account), 10e6);
 
         bytes memory data = vm.parseJsonBytes(json, ".data");
@@ -136,7 +139,7 @@ contract AgentLifecycleTest is Test {
         vm.prank(mallory);
         usdc.approve(address(bonds), BOND);
         vm.prank(mallory);
-        AgentAccount copy = factory.create(pk, URI, BOND);
+        AgentAccount copy = factory.create(pk, URI, BOND, Policies.unlimited(), Policies.noGuardian());
         usdc.mint(address(copy), 10e6);
 
         bytes memory data = vm.parseJsonBytes(json, ".data");

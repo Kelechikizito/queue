@@ -17,21 +17,23 @@ const enc = (s: string) => new TextEncoder().encode(s);
 
 // Foundry's default chain id, and fixed addresses the test deploys to / pays.
 const ACCOUNT: Address = '0x00000000000000000000000000000000000a6e17';
-const TARGET: Address = '0x0000000000000000000000000000000000000b0b';
+const TARGET: Address = '0x00000000000000000000000000000000000005dc';
+const BOB: Address = '0x0000000000000000000000000000000000000b0b';
 
 const keys = keygen(Uint8Array.from([...sha256(enc('queue account key/a')), ...sha256(enc('queue account key/b')).slice(0, 16)]));
 
 const calls = [
-  // 1. send 1 HBAR (1e8 tinybars) to bob
+  // 1. send 1 HBAR (1e8 tinybars) with the call: the policy holds any HBAR
   { chainId: 31337n, account: ACCOUNT, nonce: 0n, target: TARGET, value: 100_000_000n, data: '0x' as const },
-  // 2. a contract call with data (the Recorder's hit(21)), nonce 1
+  // 2. a USDC transfer of 2 USDC to bob, nonce 1 (the test makes TARGET the account's USDC). Within policy, so it
+  //    runs; call 1 sends HBAR, which the policy holds.
   {
     chainId: 31337n,
     account: ACCOUNT,
     nonce: 1n,
     target: TARGET,
     value: 0n,
-    data: encodeFunctionData({ abi: parseAbi(['function hit(uint256) payable returns (uint256)']), args: [21n] }),
+    data: encodeFunctionData({ abi: parseAbi(['function transfer(address,uint256) returns (bool)']), args: [BOB, 2_000_000n] }),
   },
 ];
 
@@ -51,7 +53,7 @@ const fixtures = calls.map((call) => {
 
 writeFileSync(
   OUT,
-  JSON.stringify({ pk: bytesToHex(keys.publicKey), account: ACCOUNT, target: TARGET, ctx: bytesToHex(CTX_EXECUTE), calls: fixtures }, null, 2) + '\n',
+  JSON.stringify({ pk: bytesToHex(keys.publicKey), account: ACCOUNT, target: TARGET, bob: BOB, ctx: bytesToHex(CTX_EXECUTE), calls: fixtures }, null, 2) + '\n',
 );
 for (const f of fixtures) console.log(`nonce ${f.nonce}: message ${f.message.slice(0, 14)}…, steps ${f.layers.join(' + ')}`);
 console.log(`wrote ${OUT.pathname}`);

@@ -80,7 +80,7 @@ contract EscrowHandler is Test {
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(_keyOf(c.buyer), i_escrow.voucherDigest(id, owed));
 
         vm.prank(c.payee);
-        i_escrow.close(id, owed, abi.encodePacked(r, s, v));
+        i_escrow.close(id, owed, owed, abi.encodePacked(r, s, v));
 
         (uint256 paid, uint256 fee,) = i_escrow.settlementOf(c.deposit, owed, c.feeBps);
         s_status[id] = ChannelEscrow.Status.Closed;

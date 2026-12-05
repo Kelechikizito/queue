@@ -8,6 +8,7 @@ import {AgentFactory} from "src/AgentFactory.sol";
 import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
 import {IIdentityRegistry} from "src/interfaces/IIdentityRegistry.sol";
 import {MockHts} from "test/utils/AccountMocks.sol";
+import {Policies} from "test/utils/Policies.sol";
 import {MockUsdc} from "test/utils/FactoryMocks.sol";
 
 /// @dev Against a fork of Hedera testnet: the real ERC-8004 IdentityRegistry and our live step verifier.
@@ -42,7 +43,7 @@ contract AgentFactoryForkTest is Test {
         vm.store(HTS, bytes32(0), bytes32(uint256(22)));
 
         usdc = new MockUsdc();
-        factory = new AgentFactory(VERIFIER, IDENTITY, address(usdc), BOND);
+        factory = new AgentFactory(VERIFIER, IDENTITY, address(usdc), makeAddr("escrow"), BOND);
 
         usdc.mint(alice, BOND);
         address bonds = address(factory.I_BOND_MANAGER());
@@ -57,7 +58,7 @@ contract AgentFactoryForkTest is Test {
     function testAccountRegistersItselfInTheLiveErc8004Registry() public {
         // ACT
         vm.prank(alice);
-        AgentAccount account = factory.create(PK, URI, BOND);
+        AgentAccount account = factory.create(PK, URI, BOND, Policies.unlimited(), Policies.noGuardian());
 
         // ASSERT
         uint256 agentId = account.I_AGENT_ID();

@@ -7,10 +7,15 @@ import {AgentAccount} from "src/AgentAccount.sol";
 import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
 import {HederaTokens} from "src/hedera/HederaTokens.sol";
 import {IIdentityRegistry} from "src/interfaces/IIdentityRegistry.sol";
-import {MockHts, MockStepVerifier, Recorder, Reenterer} from "test/utils/AccountMocks.sol";
+import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
+
+import {MockHts, MockStepVerifier, Recorder, ReentrantToken} from "test/utils/AccountMocks.sol";
+import {MockUsdc} from "test/utils/FactoryMocks.sol";
+import {Policies} from "test/utils/Policies.sol";
 
 /// @dev Unit tests with a mock verifier: the test marks a message as signed, so each test checks one
-///      rule. The real-signature path is in `AgentAccountNobleTest`.
+///      rule. The real-signature path is in `AgentAccountNobleTest`; the spending policy in
+///      `AgentAccountPolicyTest`. Calls here are USDC transfers, which an unlimited policy lets run.
 contract AgentAccountTest is Test {
     /*//////////////////////////////////////////////////////////////
                             STATE VARIABLES
@@ -32,6 +37,7 @@ contract AgentAccountTest is Test {
     AgentAccount internal account;
     MockStepVerifier internal verifier;
     Recorder internal recorder;
+    MockUsdc internal usdc;
 
     address internal bob = makeAddr("bob");
     address internal relayer = makeAddr("relayer");
@@ -41,10 +47,22 @@ contract AgentAccountTest is Test {
     //////////////////////////////////////////////////////////////*/
 
     function setUp() public {
+        _etchHts(HTS_SUCCESS);
         verifier = new MockStepVerifier();
         recorder = new Recorder();
-        account = new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, address(0), NO_REGISTRY, "");
+        usdc = new MockUsdc();
+        account = new AgentAccount(
+            SlhDsaStepVerifier(address(verifier)),
+            PK,
+            address(usdc),
+            NO_REGISTRY,
+            "",
+            address(0),
+            Policies.unlimited(),
+            Policies.noGuardian()
+        );
         vm.deal(address(account), 10 * ONE_HBAR);
+        usdc.mint(address(account), 10e6);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -53,32 +71,19 @@ contract AgentAccountTest is Test {
 
     function testExecutesASignedCall() public {
         // ARRANGE
-        bytes memory data = abi.encodeCall(Recorder.hit, (21));
-        _sign(0, address(recorder), ONE_HBAR, data);
+        bytes memory data = _pay(bob, 2e6);
+        _sign(0, address(usdc), 0, data);
 
         // ACT
         vm.expectEmit(true, true, false, true, address(account));
-        emit AgentAccount.Executed(0, address(recorder), ONE_HBAR, data);
+        emit AgentAccount.Executed(0, address(usdc), 0, data);
         vm.prank(relayer);
-        bytes memory result = account.execute(address(recorder), ONE_HBAR, data, 0);
+        bytes memory result = account.execute(address(usdc), 0, data, 0);
 
         // ASSERT
-        assertEq(abi.decode(result, (uint256)), 42, "target's answer not returned");
-        assertEq(recorder.s_calls(), 1, "target not called");
-        assertEq(recorder.s_lastValue(), ONE_HBAR, "HBAR not sent with the call");
+        assertTrue(abi.decode(result, (bool)), "target's answer not returned");
+        assertEq(usdc.balanceOf(bob), 2e6, "bob was not paid");
         assertEq(account.getNonce(), 1, "nonce did not move on");
-    }
-
-    function testSendsHbarToAPlainAddress() public {
-        // ARRANGE
-        _sign(0, bob, 3 * ONE_HBAR, "");
-
-        // ACT
-        account.execute(bob, 3 * ONE_HBAR, "", 0);
-
-        // ASSERT
-        assertEq(bob.balance, 3 * ONE_HBAR, "bob did not get the HBAR");
-        assertEq(address(account).balance, 7 * ONE_HBAR, "account balance wrong");
     }
 
     function testUnsignedCallReverts() public {
@@ -101,13 +106,14 @@ contract AgentAccountTest is Test {
 
     function testSignedCallRunsOnlyOnce() public {
         // ARRANGE
-        _sign(0, bob, ONE_HBAR, "");
-        account.execute(bob, ONE_HBAR, "", 0);
+        bytes memory data = _pay(bob, 1e6);
+        _sign(0, address(usdc), 0, data);
+        account.execute(address(usdc), 0, data, 0);
 
         // ACT / ASSERT
         vm.expectRevert(abi.encodeWithSelector(AgentAccount.AgentAccount__WrongNonce.selector, 1, 0));
-        account.execute(bob, ONE_HBAR, "", 0);
-        assertEq(bob.balance, ONE_HBAR, "paid twice");
+        account.execute(address(usdc), 0, data, 0);
+        assertEq(usdc.balanceOf(bob), 1e6, "paid twice");
     }
 
     function testSameCallUnderTheNextNonceNeedsItsOwnSignature() public {
@@ -183,7 +189,16 @@ contract AgentAccountTest is Test {
 
     function testOtherAccountWithTheSameKeyIsNotSigned() public {
         // ARRANGE
-        AgentAccount twin = new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, address(0), NO_REGISTRY, "");
+        AgentAccount twin = new AgentAccount(
+            SlhDsaStepVerifier(address(verifier)),
+            PK,
+            address(0),
+            NO_REGISTRY,
+            "",
+            address(0),
+            Policies.unlimited(),
+            Policies.noGuardian()
+        );
         vm.deal(address(twin), ONE_HBAR);
         _sign(0, bob, ONE_HBAR, "");
 
@@ -195,28 +210,42 @@ contract AgentAccountTest is Test {
     }
 
     function testRevertingCallKeepsTheNonce() public {
-        // ARRANGE
-        bytes memory data = abi.encodeCall(Recorder.fail, ());
-        _sign(0, address(recorder), 0, data);
+        // ARRANGE: more than the account holds
+        bytes memory data = _pay(bob, 11e6);
+        _sign(0, address(usdc), 0, data);
 
         // ACT / ASSERT
         vm.expectRevert(
             abi.encodeWithSelector(
-                AgentAccount.AgentAccount__CallFailed.selector, abi.encodeWithSignature("Error(string)", "nope")
+                AgentAccount.AgentAccount__CallFailed.selector,
+                abi.encodeWithSelector(IERC20Errors.ERC20InsufficientBalance.selector, address(account), 10e6, 11e6)
             )
         );
-        account.execute(address(recorder), 0, data, 0);
+        account.execute(address(usdc), 0, data, 0);
         assertEq(account.getNonce(), 0, "nonce used by a failed call");
     }
 
     function testCallCannotReenterTheAccount() public {
-        // ARRANGE
-        Reenterer reenterer = new Reenterer();
-        bytes memory inner = abi.encodeCall(Recorder.hit, (1));
-        bytes memory outer =
-            abi.encodeCall(Reenterer.again, (address(account), address(recorder), 0, inner, uint256(1)));
-        _sign(0, address(reenterer), 0, outer);
-        _sign(1, address(recorder), 0, inner);
+        // ARRANGE: an account whose USDC calls back in from `transfer`, with a second signed call ready
+        ReentrantToken token = new ReentrantToken();
+        AgentAccount guarded = new AgentAccount(
+            SlhDsaStepVerifier(address(verifier)),
+            PK,
+            address(token),
+            NO_REGISTRY,
+            "",
+            address(0),
+            Policies.unlimited(),
+            Policies.noGuardian()
+        );
+        bytes memory data = _pay(bob, 1e6);
+        verifier.markVerified(
+            PK, guarded.CTX_EXECUTE(), abi.encodePacked(guarded.messageOf(0, address(token), 0, data))
+        );
+        verifier.markVerified(
+            PK, guarded.CTX_EXECUTE(), abi.encodePacked(guarded.messageOf(1, address(token), 0, data))
+        );
+        token.arm(abi.encodeCall(AgentAccount.execute, (address(token), 0, data, 1)));
 
         // ACT / ASSERT
         vm.expectRevert(
@@ -225,8 +254,8 @@ contract AgentAccountTest is Test {
                 abi.encodeWithSignature("Error(string)", "re-entry blocked")
             )
         );
-        account.execute(address(reenterer), 0, outer, 0);
-        assertEq(recorder.s_calls(), 0, "inner call ran");
+        guarded.execute(address(token), 0, data, 0);
+        assertEq(guarded.getNonce(), 0, "nonce moved");
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -287,7 +316,16 @@ contract AgentAccountTest is Test {
         _etchHts(HTS_SUCCESS);
 
         // ACT
-        AgentAccount linked = new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, USDC, NO_REGISTRY, "");
+        AgentAccount linked = new AgentAccount(
+            SlhDsaStepVerifier(address(verifier)),
+            PK,
+            USDC,
+            NO_REGISTRY,
+            "",
+            address(0),
+            Policies.unlimited(),
+            Policies.noGuardian()
+        );
 
         // ASSERT
         assertEq(MockHts(HTS).s_account(), address(linked), "associated the wrong account");
@@ -301,25 +339,64 @@ contract AgentAccountTest is Test {
 
         // ACT / ASSERT
         vm.expectRevert(abi.encodeWithSelector(HederaTokens.HederaTokens__AssociateFailed.selector, tokenNotFound));
-        new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, USDC, NO_REGISTRY, "");
+        new AgentAccount(
+            SlhDsaStepVerifier(address(verifier)),
+            PK,
+            USDC,
+            NO_REGISTRY,
+            "",
+            address(0),
+            Policies.unlimited(),
+            Policies.noGuardian()
+        );
     }
 
     function testAssociationWithoutHtsReverts() public {
+        // ARRANGE
+        vm.etch(HTS, "");
+
         // ACT / ASSERT
         vm.expectRevert(abi.encodeWithSelector(HederaTokens.HederaTokens__AssociateFailed.selector, int64(-1)));
-        new AgentAccount(SlhDsaStepVerifier(address(verifier)), PK, USDC, NO_REGISTRY, "");
+        new AgentAccount(
+            SlhDsaStepVerifier(address(verifier)),
+            PK,
+            USDC,
+            NO_REGISTRY,
+            "",
+            address(0),
+            Policies.unlimited(),
+            Policies.noGuardian()
+        );
     }
 
     function testRejectsBadKeyLength() public {
         // ACT / ASSERT
         vm.expectRevert(AgentAccount.AgentAccount__BadKeyLength.selector);
-        new AgentAccount(SlhDsaStepVerifier(address(verifier)), hex"0011", address(0), NO_REGISTRY, "");
+        new AgentAccount(
+            SlhDsaStepVerifier(address(verifier)),
+            hex"0011",
+            address(0),
+            NO_REGISTRY,
+            "",
+            address(0),
+            Policies.unlimited(),
+            Policies.noGuardian()
+        );
     }
 
     function testRejectsZeroVerifier() public {
         // ACT / ASSERT
         vm.expectRevert(AgentAccount.AgentAccount__ZeroAddress.selector);
-        new AgentAccount(SlhDsaStepVerifier(address(0)), PK, address(0), NO_REGISTRY, "");
+        new AgentAccount(
+            SlhDsaStepVerifier(address(0)),
+            PK,
+            address(0),
+            NO_REGISTRY,
+            "",
+            address(0),
+            Policies.unlimited(),
+            Policies.noGuardian()
+        );
     }
 
     function testStoresTheKey() public view {
@@ -335,6 +412,10 @@ contract AgentAccountTest is Test {
     function _sign(uint256 nonce, address target, uint256 value, bytes memory data) internal returns (bytes32 message) {
         message = account.messageOf(nonce, target, value, data);
         verifier.markVerified(PK, account.CTX_EXECUTE(), abi.encodePacked(message));
+    }
+
+    function _pay(address to, uint256 amount) internal pure returns (bytes memory) {
+        return abi.encodeWithSignature("transfer(address,uint256)", to, amount);
     }
 
     function _etchHts(int64 code) internal {

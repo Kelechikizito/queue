@@ -54,19 +54,20 @@ contract ChannelEscrowFuzzTest is Test {
     //////////////////////////////////////////////////////////////*/
 
     /// @dev Any deposit, any voucher, any allowed fee: every unit goes to exactly one of payee, treasury, buyer.
-    function testFuzzCloseConservesTheDeposit(uint256 deposit, uint256 owed, uint16 feeBps) public {
-        // ARRANGE
+    function testFuzzCloseConservesTheDeposit(uint256 deposit, uint256 voucher, uint256 owed, uint16 feeBps) public {
+        // ARRANGE: the payee claims `owed`, at most the voucher
         deposit = bound(deposit, 1, MAX_DEPOSIT);
-        owed = bound(owed, 0, MAX_DEPOSIT * 2);
+        voucher = bound(voucher, 0, MAX_DEPOSIT * 2);
+        owed = bound(owed, 0, voucher);
         feeBps = uint16(bound(feeBps, 0, escrow.MAX_FEE_BPS()));
         vm.prank(owner);
         escrow.setFee(feeBps);
         uint256 id = _open(deposit);
 
         // ACT
-        bytes memory sig = _sign(buyerKey, escrow.voucherDigest(id, owed));
+        bytes memory sig = _sign(buyerKey, escrow.voucherDigest(id, voucher));
         vm.prank(payee);
-        escrow.close(id, owed, sig);
+        escrow.close(id, voucher, owed, sig);
 
         // ASSERT
         uint256 paid = owed < deposit ? owed : deposit;
@@ -90,7 +91,7 @@ contract ChannelEscrowFuzzTest is Test {
         // ACT / ASSERT
         vm.expectRevert(ChannelEscrow.ChannelEscrow__BadVoucher.selector);
         vm.prank(payee);
-        escrow.close(id, owed, sig);
+        escrow.close(id, owed, owed, sig);
     }
 
     /// @dev A voucher signed for one amount never settles a different one.
@@ -105,7 +106,7 @@ contract ChannelEscrowFuzzTest is Test {
         // ACT / ASSERT
         vm.expectRevert(ChannelEscrow.ChannelEscrow__BadVoucher.selector);
         vm.prank(payee);
-        escrow.close(id, claimed, sig);
+        escrow.close(id, claimed, claimed, sig);
     }
 
     /// @dev For any allowed duration, close works up to the expiry second and timeout only after it.
@@ -135,7 +136,7 @@ contract ChannelEscrowFuzzTest is Test {
                 )
             );
             vm.prank(payee);
-            escrow.close(id, 1, sig);
+            escrow.close(id, 1, 1, sig);
             escrow.timeout(id);
         }
     }
@@ -153,7 +154,7 @@ contract ChannelEscrowFuzzTest is Test {
     function _closeFor(uint256 id, uint256 owed) internal {
         bytes memory sig = _sign(buyerKey, escrow.voucherDigest(id, owed));
         vm.prank(payee);
-        escrow.close(id, owed, sig);
+        escrow.close(id, owed, owed, sig);
     }
 
     function _sign(uint256 key, bytes32 digest) internal pure returns (bytes memory) {

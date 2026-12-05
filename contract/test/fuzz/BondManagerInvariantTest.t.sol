@@ -11,6 +11,7 @@ import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
 import {IIdentityRegistry} from "src/interfaces/IIdentityRegistry.sol";
 import {FactoryHandler} from "test/fuzz/handlers/FactoryHandler.sol";
 import {MockHts, MockStepVerifier} from "test/utils/AccountMocks.sol";
+import {Policies} from "test/utils/Policies.sol";
 import {MockIdentityRegistry, MockUsdc} from "test/utils/FactoryMocks.sol";
 
 /// @dev After any sequence of `create` calls by any operators, these stay true.
@@ -42,6 +43,7 @@ contract BondManagerInvariantTest is StdInvariant, Test {
             SlhDsaStepVerifier(address(new MockStepVerifier())),
             IIdentityRegistry(address(registry)),
             address(usdc),
+            makeAddr("escrow"),
             MIN_BOND
         );
         bonds = factory.I_BOND_MANAGER();

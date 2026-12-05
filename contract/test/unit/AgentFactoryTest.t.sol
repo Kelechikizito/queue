@@ -11,6 +11,7 @@ import {BondManager} from "src/BondManager.sol";
 import {SlhDsaStepVerifier} from "src/crypto/SlhDsaStepVerifier.sol";
 import {IIdentityRegistry} from "src/interfaces/IIdentityRegistry.sol";
 import {MockHts, MockStepVerifier} from "test/utils/AccountMocks.sol";
+import {Policies} from "test/utils/Policies.sol";
 import {MockIdentityRegistry, MockUsdc} from "test/utils/FactoryMocks.sol";
 
 contract AgentFactoryTest is Test {
@@ -50,7 +51,11 @@ contract AgentFactoryTest is Test {
         registry = new MockIdentityRegistry();
         usdc = new MockUsdc();
         factory = new AgentFactory(
-            SlhDsaStepVerifier(address(verifier)), IIdentityRegistry(address(registry)), address(usdc), MIN_BOND
+            SlhDsaStepVerifier(address(verifier)),
+            IIdentityRegistry(address(registry)),
+            address(usdc),
+            makeAddr("escrow"),
+            MIN_BOND
         );
         bonds = factory.I_BOND_MANAGER();
 
@@ -68,11 +73,11 @@ contract AgentFactoryTest is Test {
 
     function testCreateDeploysAtThePredictedAddress() public {
         // ARRANGE
-        address predicted = factory.accountOf(alice, PK, URI);
+        address predicted = factory.accountOf(alice, PK, URI, Policies.unlimited(), Policies.noGuardian());
 
         // ACT
         vm.prank(alice);
-        AgentAccount account = factory.create(PK, URI, BOND);
+        AgentAccount account = factory.create(PK, URI, BOND, Policies.unlimited(), Policies.noGuardian());
 
         // ASSERT
         assertEq(address(account), predicted, "account not at the predicted address");
@@ -83,7 +88,7 @@ contract AgentFactoryTest is Test {
     function testAccountRegistersItselfInErc8004() public {
         // ACT
         vm.prank(alice);
-        AgentAccount account = factory.create(PK, URI, BOND);
+        AgentAccount account = factory.create(PK, URI, BOND, Policies.unlimited(), Policies.noGuardian());
 
         // ASSERT
         uint256 agentId = account.I_AGENT_ID();
@@ -96,9 +101,9 @@ contract AgentFactoryTest is Test {
     function testEachAccountGetsItsOwnAgentId() public {
         // ACT
         vm.prank(alice);
-        AgentAccount first = factory.create(PK, URI, BOND);
+        AgentAccount first = factory.create(PK, URI, BOND, Policies.unlimited(), Policies.noGuardian());
         vm.prank(bob);
-        AgentAccount second = factory.create(PK, URI, BOND);
+        AgentAccount second = factory.create(PK, URI, BOND, Policies.unlimited(), Policies.noGuardian());
 
         // ASSERT
         assertEq(first.I_AGENT_ID(), 0, "first id");
@@ -109,7 +114,7 @@ contract AgentFactoryTest is Test {
     function testCreateTakesTheBond() public {
         // ACT
         vm.prank(alice);
-        AgentAccount account = factory.create(PK, URI, BOND);
+        AgentAccount account = factory.create(PK, URI, BOND, Policies.unlimited(), Policies.noGuardian());
 
         // ASSERT
         assertEq(bonds.bondOf(address(account)), BOND, "bond not recorded");
@@ -119,19 +124,19 @@ contract AgentFactoryTest is Test {
 
     function testCreateEmitsOperatorCreated() public {
         // ARRANGE
-        address predicted = factory.accountOf(alice, PK, URI);
+        address predicted = factory.accountOf(alice, PK, URI, Policies.unlimited(), Policies.noGuardian());
 
         // ACT / ASSERT
         vm.expectEmit(true, true, true, true, address(factory));
         emit AgentFactory.OperatorCreated(alice, predicted, 0, PK, BOND, URI);
         vm.prank(alice);
-        factory.create(PK, URI, BOND);
+        factory.create(PK, URI, BOND, Policies.unlimited(), Policies.noGuardian());
     }
 
     function testCreateLinksUsdc() public {
         // ACT
         vm.prank(alice);
-        AgentAccount account = factory.create(PK, URI, BOND);
+        AgentAccount account = factory.create(PK, URI, BOND, Policies.unlimited(), Policies.noGuardian());
 
         // ASSERT
         assertEq(MockHts(HTS).s_account(), address(account), "last association is not the new account");
@@ -142,7 +147,7 @@ contract AgentFactoryTest is Test {
         // ACT / ASSERT
         vm.expectRevert(abi.encodeWithSelector(BondManager.BondManager__BondTooSmall.selector, MIN_BOND, MIN_BOND - 1));
         vm.prank(alice);
-        factory.create(PK, URI, MIN_BOND - 1);
+        factory.create(PK, URI, MIN_BOND - 1, Policies.unlimited(), Policies.noGuardian());
     }
 
     function testCreateWithoutApprovalReverts() public {
@@ -155,29 +160,30 @@ contract AgentFactoryTest is Test {
             abi.encodeWithSelector(IERC20Errors.ERC20InsufficientAllowance.selector, address(bonds), 0, BOND)
         );
         vm.prank(carol);
-        factory.create(PK, URI, BOND);
+        factory.create(PK, URI, BOND, Policies.unlimited(), Policies.noGuardian());
     }
 
     function testSameOperatorAndKeyCannotCreateTwice() public {
         // ARRANGE
         vm.prank(alice);
-        factory.create(PK, URI, BOND);
+        factory.create(PK, URI, BOND, Policies.unlimited(), Policies.noGuardian());
 
         // ACT / ASSERT
         vm.expectRevert(
             abi.encodeWithSelector(
-                AgentFactory.AgentFactory__AlreadyCreated.selector, factory.accountOf(alice, PK, URI)
+                AgentFactory.AgentFactory__AlreadyCreated.selector,
+                factory.accountOf(alice, PK, URI, Policies.unlimited(), Policies.noGuardian())
             )
         );
         vm.prank(alice);
-        factory.create(PK, URI, BOND);
+        factory.create(PK, URI, BOND, Policies.unlimited(), Policies.noGuardian());
     }
 
     function testOperatorCanCreateASecondAgentWithAnotherKey() public {
         // ACT
         vm.startPrank(alice);
-        AgentAccount first = factory.create(PK, URI, BOND);
-        AgentAccount second = factory.create(OTHER_PK, URI, BOND);
+        AgentAccount first = factory.create(PK, URI, BOND, Policies.unlimited(), Policies.noGuardian());
+        AgentAccount second = factory.create(OTHER_PK, URI, BOND, Policies.unlimited(), Policies.noGuardian());
         vm.stopPrank();
 
         // ASSERT
@@ -220,10 +226,10 @@ contract AgentFactoryTest is Test {
 
         // ACT / ASSERT
         vm.expectRevert(AgentFactory.AgentFactory__ZeroAddress.selector);
-        new AgentFactory(SlhDsaStepVerifier(address(0)), r, address(usdc), MIN_BOND);
+        new AgentFactory(SlhDsaStepVerifier(address(0)), r, address(usdc), makeAddr("escrow"), MIN_BOND);
         vm.expectRevert(AgentFactory.AgentFactory__ZeroAddress.selector);
-        new AgentFactory(v, IIdentityRegistry(address(0)), address(usdc), MIN_BOND);
+        new AgentFactory(v, IIdentityRegistry(address(0)), address(usdc), makeAddr("escrow"), MIN_BOND);
         vm.expectRevert(AgentFactory.AgentFactory__ZeroAddress.selector);
-        new AgentFactory(v, r, address(0), MIN_BOND);
+        new AgentFactory(v, r, address(0), makeAddr("escrow"), MIN_BOND);
     }
 }
