@@ -1,0 +1,28 @@
+{
+  "account": "0x00000000000000000000000000000000000a11ce",
+  "guardianX": "0x85f4a84bbae1a2f834e3b21ce01f3c41f979d083cfa68d74cf5b1df534af7357",
+  "guardianY": "0xce3f0923e1fd85ed941a48ef3bd1ef707c87d6d1d869bd96d973f4bfe51b2c49",
+  "policy": {
+    "maxChannel": 2000000,
+    "dailyLimit": 5000000,
+    "maxApproval": 1000000
+  },
+  "tightenChallenge": "0x3b39efc52b898dd39527349f6aabd7a8719af62b950f1b3d291b8b7972f0ba42",
+  "tighten": {
+    "r": "0xa03aa3873a3bf7c56f47258716d07c1bf6053dfcac5989a895ceeea927a8fac5",
+    "s": "0x6ef61058d4ca86cf2005ad0a32bc1af69a00387dab41ba83ee09bc28f9ed8c14",
+    "challengeIndex": 23,
+    "typeIndex": 1,
+    "authenticatorData": "0x49960de5880e8c687434170f6476605b8fe4aeb9a28632c7995cf3ba831d97630500000000",
+    "clientDataJSON": "{\"type\":\"webauthn.get\",\"challenge\":\"OznvxSuJjdOVJzSfaqvXqHGa9iuVDxs9KRuLeXLwukI\",\"origin\":\"http://localhost:3000\",\"crossOrigin\":false,\"other_keys_can_be_added_here\":\"do not compare clientDataJSON against a template. See https://goo.gl/yabPex\"}"
+  },
+  "freezeChallenge": "0xa63b4d7b364b7f68fe10ee31957b492cdb6f20f44b3296fdde09e5115d596c53",
+  "freeze": {
+    "r": "0xaff756572bbac5cb48e454236fcfd8d0fe22d604b405695f61260eace93395ab",
+    "s": "0x73a61a3665024e0ab8183b50b9b0658e9de09942ae1453f15dd15fb1602c7430",
+    "challengeIndex": 23,
+    "typeIndex": 1,
+    "authenticatorData": "0x49960de5880e8c687434170f6476605b8fe4aeb9a28632c7995cf3ba831d97630500000000",
+    "clientDataJSON": "{\"type\":\"webauthn.get\",\"challenge\":\"pjtNezZLf2j-EO4xlXtJLNtvIPRLMpb93gnlEV1ZbFM\",\"origin\":\"http://localhost:3000\",\"crossOrigin\":false,\"other_keys_can_be_added_here\":\"do not compare clientDataJSON against a template. See https://goo.gl/yabPex\"}"
+  }
+}
