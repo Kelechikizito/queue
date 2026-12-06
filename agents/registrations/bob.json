@@ -12,7 +12,7 @@
       {
         "label": "research",
         "context": "Research answers from a swarm: the question is split, each part answered, then written up, all by models bought on Queue. Flat price per question.",
-        "x402": "http://localhost:4022/x402",
+        "x402": "https://cross-unknown-saffron.ngrok-free.dev/x402",
         "model": "research/v1 via llama-3b.alice.queue.eth",
         "price": "0.01 USDC / call",
         "hcsTopic": "0.0.11743012"

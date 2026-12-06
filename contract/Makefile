@@ -77,6 +77,9 @@ CHEAT_MODEL   ?= llama3.2:1b
 # The service `make buy-exact` asks (checkpoint 22: SERVICE_NAME=chat.mallory.queue.eth for the spot-check demo).
 SERVICE_NAME  ?= research.bob.queue.eth
 
+# bob's fixed public address (checkpoint 18): make tunnel forwards it to the swarm on :4022.
+NGROK_DOMAIN  ?= cross-unknown-saffron.ngrok-free.dev
+
 # A swarm and the service it buys from (checkpoint 14).
 MEMBER        ?= llama-3b.alice.queue.eth
 
