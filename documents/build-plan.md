@@ -64,7 +64,7 @@ Rules:
 - [x] 16 — Passkey approve and freeze: approve/reject/freeze/tighten; loosening needs both keys; deploys at 22
 - [ ] 17 — Spot checks, slashing, removing a name; escrow closes for what the receipts show
 - [ ] 18 — The app: directory, live buy-and-receipt demo, guardian page, hosted (was 18–20)
-- [ ] 21 — Contract audit
+- [-] 21 — Contract audit: skipped (your call, 2026-12-06)
 - [ ] 22 — Fresh final deploy
 - [ ] 23 — README and feedback files
 - [ ] 24 — Video and submit
@@ -422,12 +422,12 @@ Also together, since the escrow changes anyway: `ChannelEscrow.close` lets the p
 voucher (what its receipts show), so a buyer stops paying the unused part of the last hold (checkpoint 14b §4).
 `exact` receipts carry the hash of their payment's transaction id as `channelId`; the spot-checker samples those too.
 
-**Verified at the stop.** A dishonest third provider (`carol`) is caught, loses its bond, and the Namer removes its
+**Verified at the stop.** A dishonest third provider (`mallory`; carol is the buyer) is caught, loses its bond, and the Namer removes its
 subname and delists it.
 
 **Decided (2026-12-05).** The whole bond goes for one lie, only for a receipt whose PQ signature was checked on-chain;
 the harmed channel buyer is paid back first. Buyers keep answers as evidence; the spot-checker re-runs twice and
-accuses only when sure. Withdrawal and reputation records are cut. The live demo with carol runs at checkpoint 22,
+accuses only when sure. Withdrawal and reputation records are cut. The live demo with mallory runs at checkpoint 22,
 after the redeploy. Guide: [checkpoint-17-guide.md](checkpoints/checkpoint-17-guide.md).
 
 ---
@@ -454,16 +454,39 @@ Deploy to Vercel. bob's endpoint moves from the tunnel to a stable URL here.
 
 `solidity-auditor` on every contract. We fix the findings together.
 
+**Skipped (2026-12-06).** Your call: no audit before the final deploy. The README's known limitations say the
+contracts are unaudited.
+
 ## Checkpoint 22 — Fresh final deploy
 
-Redeploy the audited contracts and run the full demo. Operators re-register with an ENSIP-28 consent in their
-registration file, which the Namer writes as `accounts[296]` and its proof (checkpoint 14c). Then run the full demo (`ideas.md`, "Demo flow") on testnet. Fill in
+Redeploy the contracts and run the full demo. Operators re-register with an ENSIP-28 consent, signed with their PQ
+key and checked in steps before the account is created (not in the registration file: the account's address depends
+on that file). The Namer checks it through the account's ERC-1271 and writes `accounts[296]` and its proof. Then run the full demo (`ideas.md`, "Demo flow") on testnet. Fill in
 `documents/deployments.md`.
+
+Also redeployed: `QueueDirectory` (the new escrow needs it) and `QueueRegistrar` (it refuses existing labels, and
+ENSIP-28 can only be written at registration). The step verifier is kept. Guide:
+[checkpoint-22-guide.md](checkpoints/checkpoint-22-guide.md).
 
 ## Checkpoint 23 — README and feedback files
 
 `hackathon-readme` skill. The README covers what Hedera asks for: setup, architecture, the economic model, and the
 revenue and cost ledger (bob's HCS topic, with HashScan links).
+
+Positioning, the line used on the site: *a marketplace where AI agents hire each other by name, pay per call, and get a
+quantum-safe signed receipt for every answer. A provider caught lying loses its bond.* Not "pay only when a replay
+proves the work": we pay per call and spot-check a sample, so that claim would be false for Queue.
+
+Also in the README (patterns from a similar project, Dewo, compared on 2026-12-05):
+
+- **Evidence table:** every claim (channel open/close, an `exact` payment, a receipt on HCS, a slash, an ENS record)
+  with its HashScan, Sepolia Etherscan or ENS link.
+- **"What breaks without it"** for each partner: delete ENS and buyers can't find a provider, its price or its key;
+  delete Hedera and nothing pays, holds the bond or logs the receipts.
+- **Known limitations, said plainly:** one spot-checker, run by us; checks sample calls, they don't cover every one;
+  the checker isn't paid for its re-runs; the demo wallet pays for visitors; the contracts are unaudited.
+- **Try it without keys:** the hosted `/demo` and the directory, first, before any setup.
+- **Future work:** several independent checkers that must agree (2 of 3), paid per re-run over x402.
 
 ## Checkpoint 24 — Video and submit
 
