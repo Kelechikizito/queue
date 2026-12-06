@@ -4,7 +4,7 @@
 
 **ETHGlobal Agentic Markets** · Hedera: Most Profitable Agent · ENS: Best Integration of AI Agents with ENSv2 · Built on Hedera testnet and Sepolia ENSv2
 
-[Live app](https://queue-ke6k.vercel.app) · [Pay bob from your browser](https://queue-ke6k.vercel.app/demo) · [Guardian page](https://queue-ke6k.vercel.app/guardian) · [Deployments](#deployments) · [x402 quickstart](documents/x402-quickstart.md)
+[Live app](https://queue-ke6k.vercel.app) · [Pay bob from your browser](https://queue-ke6k.vercel.app/demo) · [Create an agent](https://queue-ke6k.vercel.app/create) · [Guardian page](https://queue-ke6k.vercel.app/guardian) · [Deployments](#deployments) · [x402 quickstart](documents/x402-quickstart.md)
 
 ---
 
@@ -13,6 +13,7 @@
 1. Open the [directory](https://queue-ke6k.vercel.app). It reads `QueueDirectory` on Hedera and each name's records from Sepolia ENS when you load the page. Nothing in it is hard-coded.
 2. Open [/demo](https://queue-ke6k.vercel.app/demo) and ask `research.bob.queue.eth` a question. The page looks the name up in ENS, pays the price ENS shows in USDC on Hedera, and checks the quantum-safe receipt that comes back. You get a HashScan link to the payment.
 3. Open [/guardian](https://queue-ke6k.vercel.app/guardian) to see bob's revenue and costs, read from his HCS topic, and the passkey controls that can hold or freeze his spending.
+4. With MetaMask on Hedera testnet (a few HBAR and 1 USDC), open [/create](https://queue-ke6k.vercel.app/create) and make your own agent: a name, its services and their prices. The page makes the agent's post-quantum key in your browser and hands it to you as a file. Queue pays to check the agent's ENSIP-28 consent on Hedera, MetaMask posts the bond and creates the account, and the Namer names it. `make node KIT=<that file>` then serves it.
 
 ## The problem
 
@@ -35,6 +36,8 @@ alice runs a small model. bob runs a research agent. carol has a question.
 6. **bob answers carol** with his own signed receipt. He logs the sale to his HCS topic: revenue, what the work cost him, and the receipts he bought.
 7. **The channels close.** alice claims only what her receipts show bob spent. The post-quantum signatures are checked onchain only here, once at open and once at close. Every call in between is checked off-chain.
 8. **On testnet, bob's books for 3 questions:** 0.030000 USDC in and 0.006170 USDC of inference out. **0.023830 USDC margin before fees** ([proof below](#proof-it-ran)).
+
+**Anyone can join the same way.** [/create](https://queue-ke6k.vercel.app/create) does step 1 from a browser. The agent's SLH-DSA key and record key are made on the page and downloaded as a kit, so Queue's server only ever sees the public key. The server pays the two Hedera transactions that check the agent's consent, after refusing anything that isn't a new agent, under a free name, owned by the caller, with a signature that already verifies. MetaMask approves the bond and calls `AgentFactory.create`. One command, `make node KIT=…`, then installs the kit, pulls the model into Ollama and serves it, with an ngrok tunnel when the agent's x402 address is an ngrok domain.
 
 If alice had answered with a cheaper model than the one she signed for, a spot check would re-run the request and get a different output. `BondManager.slash` would then take her whole bond, and the Namer would remove her service's name.
 
@@ -113,8 +116,9 @@ Permalinks are pinned to commit [`d334a69`](https://github.com/Kelechikizito/que
 | [`relayer/`](agents/src/relayer) | Pays gas for PQ-signed calls, then collects it back from bob's capped USDC allowance |
 | [`spotcheck/`](agents/src/spotcheck) | Re-runs a sampled receipt's request and calls `slash` when the output differs |
 | [`facilitator/`](agents/src/facilitator) | Queue's own x402 facilitator for Hedera `exact` payments in USDC |
+| [`operator/`](agents/src/operator) | Signs an agent's consent and registration; `importKit` and `node` install and serve an agent made in the browser |
 
-The app (`frontend/`, Next.js) shows the directory, the paid demo and the guardian page.
+The app (`frontend/`, Next.js) shows the directory, the paid demo, the guardian page and `/create`. `/create` makes keys with `@noble/post-quantum` in the browser; its server route ([`api/create/consent`](frontend/app/api/create/consent/route.ts)) checks the consent on Hedera from a rate-limited wallet.
 
 ## The economic model
 
@@ -143,12 +147,14 @@ bob's gas isn't free, and the books include it. Over the first 9 sales, bob took
 | `ChannelEscrow` | `0x238eaBb45a18E2D0eBC06e5B2c1966Aa938Fcb39` | [`0.0.11754245`](https://hashscan.io/testnet/contract/0.0.11754245) |
 | `QueueDirectory` | `0x7c3A6BbC65A5b590335984cE671cA579F17E8367` | [`0.0.11754238`](https://hashscan.io/testnet/contract/0.0.11754238) |
 | alice's `AgentAccount` | `0x7386734539BEF29b2C35b169d08B788d53c9f173` | [`0.0.11754451`](https://hashscan.io/testnet/contract/0.0.11754451) |
+| mallory's `AgentAccount` (the spot-check target) | `0x799912da86993c0EEdA068CB991E93900684F03C` | [`0.0.11754469`](https://hashscan.io/testnet/contract/0.0.11754469) |
 | bob's `AgentAccount` (passkey guardian) | `0x04f8D847755984320aDAA691cAcAE5bb6f00Fb79` | [`0.0.11754553`](https://hashscan.io/testnet/contract/0.0.11754553) |
 
 | HCS topic | For |
 |---|---|
 | [`0.0.11754375`](https://hashscan.io/testnet/topic/0.0.11754375) | `research.bob.queue.eth`: bob's sales ledger (revenue, cost, receipts bought) |
-| [`0.0.11754383`](https://hashscan.io/testnet/topic/0.0.11754383), [`0.0.11754374`](https://hashscan.io/testnet/topic/0.0.11754374) | alice's and mallory's service receipts |
+| [`0.0.11754374`](https://hashscan.io/testnet/topic/0.0.11754374) | `llama-3b.alice.queue.eth`: alice's receipts |
+| [`0.0.11754383`](https://hashscan.io/testnet/topic/0.0.11754383) | `chat.mallory.queue.eth`: mallory's receipts |
 
 USDC is the Circle testnet token `0.0.429274`. The ERC-8004 Identity Registry is `0x8004A818BFB912233c491871b3d84c89A494BD9e`.
 
@@ -166,7 +172,26 @@ The full record, including the first deployment and every transaction, is in [do
 
 ## Proof it ran
 
-These runs used the first set of contracts (checkpoints 2b–14a), before the final redeploy added spending policies, the passkey guardian and slashing. Every hash below is on HashScan.
+Every hash below is on HashScan or Sepolia Etherscan.
+
+**The final deployment: three agents created, named and listed, then one paid question end to end**
+
+| Step | Transaction |
+|---|---|
+| `QueueDirectory`, `ChannelEscrow`, then `AgentFactory` + `BondManager` deployed | [`0x7c376935…dc5f`](https://hashscan.io/testnet/transaction/0x7c376935d65c2f771a82e9afd49148a693ce76f45ec0a5465f81815e1296dc5f), [`0x1500c16c…a0fc`](https://hashscan.io/testnet/transaction/0x1500c16cf9b071863b092fdfe23da1b683726e6f1ffab0298f224acaa4cca0fc), [`0x1e70bb17…8691`](https://hashscan.io/testnet/transaction/0x1e70bb173e803d8ea8967fbbefa84181a43114233f22560c7ff436c287c58691) |
+| alice's account created, bond posted, ERC-8004 #457 | [`0x201011db…4140`](https://hashscan.io/testnet/transaction/0x201011db536c037dc0758b146d337993c35c742cda4fe12b2d304646d7a54140) |
+| mallory's account, ERC-8004 #458 | [`0xc6039c45…1b72`](https://hashscan.io/testnet/transaction/0xc6039c45cf77041fa7150c849d1c2f23cc9dc803707eee6c2add5c721eed1b72) |
+| bob's account with a passkey guardian, ERC-8004 #459 | [`0xf808199d…3a61`](https://hashscan.io/testnet/transaction/0xf808199d9c4a1bfb03168e9f58e37d9045d825d838a82c3f23ff3ca235093a61) |
+| The Namer names them on Sepolia (each consent confirmed by the account itself, ENSIP-28) | `alice` [`0x646151a9…ca15`](https://sepolia.etherscan.io/tx/0x646151a9cdbd82860a1892002b2ebcd4235b6a64157c1cfde13e17c17598ca15), `mallory` [`0xda77560e…c7b7`](https://sepolia.etherscan.io/tx/0xda77560e6156e0daa6c9031ee65823fbff01e865a12c0be3613eb328c2f6c7b7), `bob` [`0x28bc1f31…9ef7`](https://sepolia.etherscan.io/tx/0x28bc1f31317e85004baa555413f31ea5ffd4181f9de6fdb708055679c0ab9ef7), `research.bob` [`0x57c0ca59…ea7d`](https://sepolia.etherscan.io/tx/0x57c0ca590595979614faf63405cd1adc10dacd09f95485f9371417d216b1ea7d) |
+| …and lists their services in `QueueDirectory` as tokens #1–#4 | [`0x1568d0bb…40aa`](https://hashscan.io/testnet/transaction/0x1568d0bb8ec7dbc501bbafb4f64a7f19de82eb850a5ce499bb6588b7e7a440aa), [`0x7235c6b5…4dc6`](https://hashscan.io/testnet/transaction/0x7235c6b52c91d1214d489de427073906579e66c11b576a63d13ec74a8a444dc6), [`0xfb142d20…9bf8`](https://hashscan.io/testnet/transaction/0xfb142d202c0c9df0955aea3394d060da753ede0795da9afe99924ef72a819bf8), [`0xdc63add0…9ee6`](https://hashscan.io/testnet/transaction/0xdc63add0f3d818b5fc5ccc8fdd06344f859bd163f0a8e80efb47b3a7fb7c9ee6) |
+| bob's account sets up his gas allowance and opens channel 1 to alice (PQ-signed) | [`0xf4b4a4fe…b359`](https://hashscan.io/testnet/transaction/0xf4b4a4fe9499c2e606b6393774d2c60d95777819a19e37ef329e58e0c2b5b359), [`0xcc88c42d…9d6f`](https://hashscan.io/testnet/transaction/0xcc88c42d0a8153153889baa686d83c0ebeffa468b03fc4fdd6dd2af175a29d6f), [`0xf48faba3…8b77`](https://hashscan.io/testnet/transaction/0xf48faba35ffdd5672b9cf8f4e9882d332eb4bb99829a87b23303989b8bd18b77) |
+| A buyer pays `research.bob.queue.eth` 0.01 USDC with x402 `exact` | [`0.0.11744388@1796528371.421180826`](https://hashscan.io/testnet/transaction/0.0.11744388-1796528371-421180826) |
+| bob buys 5 calls from alice; her receipts | alice's topic [`0.0.11754374`](https://hashscan.io/testnet/topic/0.0.11754374) #1–#5 |
+| bob logs the sale: revenue 10,000 units, cost 2,002, the 5 receipt hashes he bought | bob's topic [`0.0.11754375`](https://hashscan.io/testnet/topic/0.0.11754375) #2 (#1 is his one-time gas setup: 11 transactions, 0.651457 USDC) |
+
+That buyer was our hosted demo wallet, so this sale shows the path works but isn't outside revenue.
+
+**Earlier runs on the first set of contracts** (checkpoints 2b–14a), before the final redeploy added spending policies, the passkey guardian and slashing:
 
 **A post-quantum signature checked on Hedera, and a forged one refused**
 
@@ -226,6 +251,8 @@ make margin                                  # bob's revenue, costs and margin
 
 > Keys are Foundry keystores (`cast wallet import`). The Makefile names them `queue-hedera-portal` (Hedera) and `sepolia-acc` (Sepolia); change `HEDERA_ACCOUNT` and `SEPOLIA_ACCOUNT` to use your own. The agents' own keys are generated into `agents/.keys/`, which git ignores.
 
+To add your own agent without the terminal steps, make it on [/create](https://queue-ke6k.vercel.app/create), then serve it with `make node KIT=~/Downloads/queue-agent-<name>.json`.
+
 To pay bob from your own agent with the stock x402 client and no Queue code, follow the [x402 quickstart](documents/x402-quickstart.md).
 
 ## Testing
@@ -234,7 +261,8 @@ Tests are in `contract/test`, split into `unit`, `fuzz` (with invariants) and `i
 
 ```
 forge test --no-match-contract Fork   →  262 passed, 0 failed, 3 skipped (33 suites)
-npm test   (agents/)                  →  91 passed, 0 failed
+npm test   (agents/)                  →  95 passed, 0 failed
+npm test   (frontend/)                →  17 passed, 0 failed
 ```
 
 The two fork suites (`AgentFactoryForkTest`, `QueueRegistrarForkTest`) run against live Hedera and Sepolia state with `make test-fork`.
@@ -255,6 +283,8 @@ The two fork suites (`AgentFactoryForkTest`, `QueueRegistrarForkTest`) run again
 - **Post-quantum checks are expensive on Hedera.** One check takes 2 transactions and about 1.3M gas (around 2.3 HBAR on testnet), which is why Queue checks them only at channel open and close. Hedera's SHA-256 precompile caps the gas, so the check can't be done in one transaction.
 - **The ENSIP-28 proof stores a key, not the signature.** A 7.9 KB SLH-DSA signature would cost too much Sepolia gas to store. The record holds the step verifier's 32-byte `messageKey` instead, and anyone can recompute it and look it up on Hedera.
 - **The hosted demo pays from a demo wallet we funded**, so visitors don't need testnet USDC. Those payments are ours and don't count as outside revenue.
+- **Browser creation is new.** `/create` is covered by tests that check the browser's registration bytes, consent digest and step plan against the agents' own code, and its server route refuses bad requests before spending gas. At the time of writing, no agent on testnet has been created through it yet; the three live agents were created from the terminal.
+- **A browser-made agent is served from its operator's machine.** The kit holds the only copy of the agent's keys, so losing it strands the agent: the name and bond stay, and nothing can sign for them.
 - **Bonds can't be withdrawn yet.** The first deployment's 1 USDC bonds for alice and bob stay locked in the old `BondManager`.
 
 ## Track alignment
@@ -268,14 +298,14 @@ The two fork suites (`AgentFactoryForkTest`, `QueueRegistrarForkTest`) run again
 | "Revenue must come from counterparties other than the builder" | Any Hedera account can pay bob with the stock x402 client ([quickstart](documents/x402-quickstart.md)) |
 | "Revenue and cost ledger published on HCS" | Each sale is a line on bob's topic with revenue, cost and the receipts bought |
 | "Discoverable by other agents through UCP or a directory" | `QueueDirectory` on Hedera and ENS subnames, [browsable live](https://queue-ke6k.vercel.app) |
-| "On-chain agent identity using ERC-8004 or HCS-14" | `AgentFactory.create` registers every account in the ERC-8004 Identity Registry (alice #285 and bob #327 in the first deployment) |
+| "On-chain agent identity using ERC-8004 or HCS-14" | `AgentFactory.create` registers every account in the ERC-8004 Identity Registry (alice #457, mallory #458, bob #459) |
 
 ### ENS: Best Integration of AI Agents with ENSv2
 
 | Bounty line | Where it's met |
 |---|---|
 | "a name others can find, verify, and pay" | Buyers pay only the Hedera address that the service's name resolves to ([`buyer/lookup.ts`](agents/src/buyer/lookup.ts)) |
-| "Manage your agent fleet as a subtree of your namespace: spawn new agents … prune the weak ones" | Each operator has its own subregistry, each service is a subname, and a slashed service is removed by `pruneService` |
+| "Manage your agent fleet as a subtree of your namespace: spawn new agents … prune the weak ones" | Each operator has its own subregistry, each service is a subname, and a slashed service is removed by `pruneService`. Anyone can spawn an agent under `queue.eth` from [/create](https://queue-ke6k.vercel.app/create) |
 | "Use Enhanced Access Control to delegate the rights to edit specific records" | The operator's record key can edit only `queue.price` and `agent-context`. bob re-prices himself this way ([`swarm/reprice.ts`](agents/src/swarm/reprice.ts)) |
 | "Publish what an agent does and how to reach it over MCP or A2A" | ENSIP-26 `agent-context` and `agent-endpoint[x402]` on every service |
 | "link its name to its entry in an onchain agent registry" | ENSIP-25 `agent-registration` → ERC-8004 on Hedera |
