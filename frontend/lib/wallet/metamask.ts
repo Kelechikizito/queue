@@ -4,7 +4,7 @@
 // the factory call, like `make approve-bond` and `make create-agent` do from a keystore. The same address owns the
 // agent's name on Sepolia. Hedera testnet is chain 296; MetaMask is asked to add it if it doesn't know it.
 
-import { createPublicClient, createWalletClient, custom, getAddress, type Address, type EIP1193Provider } from 'viem';
+import { createPublicClient, createWalletClient, custom, getAddress, http, type Address, type EIP1193Provider } from 'viem';
 
 import { HASHSCAN, hederaTestnet } from '../queue/chain';
 
@@ -44,12 +44,20 @@ export async function connect(): Promise<Address> {
   return getAddress(account);
 }
 
-/** Reads and sends through MetaMask, so the page needs no RPC of its own. */
+const HASHIO = 'https://testnet.hashio.io/api';
+
+/**
+ * Reads go straight to Hashio (it allows browser calls); only signing goes through MetaMask. MetaMask's own fee guess
+ * can fall below Hedera's gas price, and Hedera then refuses the transaction with no useful error, so each send
+ * carries `fees()`: a legacy gas price a quarter above Hashio's current one.
+ */
 export function clients(account: Address) {
-  const transport = custom(provider());
+  const publicClient = createPublicClient({ chain: hederaTestnet, transport: http(HASHIO) });
+  const fees = async () => ({ type: 'legacy' as const, gasPrice: ((await publicClient.getGasPrice()) * 5n) / 4n });
   return {
-    publicClient: createPublicClient({ chain: hederaTestnet, transport }),
-    wallet: createWalletClient({ account, chain: hederaTestnet, transport }),
+    publicClient,
+    wallet: createWalletClient({ account, chain: hederaTestnet, transport: custom(provider()) }),
+    fees,
   };
 }
 

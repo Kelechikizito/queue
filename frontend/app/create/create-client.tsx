@@ -83,8 +83,18 @@ function download(name: string, data: unknown) {
   setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
-const errorText = (e: unknown): string =>
-  e instanceof Error ? ((e as { shortMessage?: string }).shortMessage ?? e.message).split('\n')[0] : String(e);
+/** The most specific reason in a viem error chain: an RPC's own message rather than "unknown RPC error". */
+const errorText = (e: unknown): string => {
+  if (!(e instanceof Error)) return String(e);
+  const first = ((e as { shortMessage?: string }).shortMessage ?? e.message).split('\n')[0];
+  let inner: unknown = e;
+  let details: string | undefined;
+  while (inner instanceof Error) {
+    details = (inner as { details?: string }).details ?? details;
+    inner = inner.cause;
+  }
+  return details && !first.includes(details) ? `${first} (${details})` : first;
+};
 
 export function CreateClient() {
   const [label, setLabel] = useState((useSearchParams().get('label') ?? '').trim().toLowerCase());
@@ -155,8 +165,8 @@ export function CreateClient() {
       if (r.needsLink) {
         // USDC on Hedera only reaches an address that linked it; only the address itself can (HIP-719).
         setFundNote({ text: 'Approve "link USDC" in MetaMask…', sent });
-        const { publicClient, wallet } = metamask.clients(address);
-        const hash = await wallet.writeContract({ address: USDC_HEDERA, abi: associateAbi, functionName: 'associate', gas: 1_000_000n });
+        const { publicClient, wallet, fees } = metamask.clients(address);
+        const hash = await wallet.writeContract({ address: USDC_HEDERA, abi: associateAbi, functionName: 'associate', gas: 1_000_000n, ...(await fees()) });
         const receipt = await publicClient.waitForTransactionReceipt({ hash });
         if (receipt.status !== 'success') throw new Error(`Linking USDC failed: ${hash}`);
         for (let i = 0; i < 8 && r.needsLink; i++) {
@@ -211,7 +221,7 @@ export function CreateClient() {
     if (!address || !keys || !registration) return;
     setRunning(true);
     setFailed(null);
-    const { publicClient, wallet } = metamask.clients(address);
+    const { publicClient, wallet, fees } = metamask.clients(address);
     const uri = toDataUri(registration);
     const pk = keys.agent.publicKey;
     try {
@@ -246,7 +256,7 @@ export function CreateClient() {
       if (!exists) {
         const allowance = (await publicClient.readContract({ address: USDC_HEDERA, abi: erc20Abi, functionName: 'allowance', args: [address, BOND_MANAGER] })) as bigint;
         if (allowance < MIN_BOND) {
-          const hash = await wallet.writeContract({ address: USDC_HEDERA, abi: erc20Abi, functionName: 'approve', args: [BOND_MANAGER, MIN_BOND], gas: 1_000_000n });
+          const hash = await wallet.writeContract({ address: USDC_HEDERA, abi: erc20Abi, functionName: 'approve', args: [BOND_MANAGER, MIN_BOND], gas: 1_000_000n, ...(await fees()) });
           const r = await publicClient.waitForTransactionReceipt({ hash });
           if (r.status !== 'success') throw new Error(`The approval failed: ${hash}`);
           mark({ key: 'approve', links: [{ label: 'approval', href: `${HASHSCAN}/transaction/${hash}` }] });
@@ -257,7 +267,7 @@ export function CreateClient() {
         // 3. The account: the factory makes it, registers it in ERC-8004 and takes the bond.
         const call = { address: FACTORY, abi: factoryAbi, functionName: 'create', args: [pk, uri, MIN_BOND, POLICY, NO_GUARDIAN] } as const;
         const estimate = await publicClient.estimateContractGas({ ...call, account: address });
-        const hash = await wallet.writeContract({ ...call, gas: (estimate * 5n) / 4n });
+        const hash = await wallet.writeContract({ ...call, gas: (estimate * 5n) / 4n, ...(await fees()) });
         const r = await publicClient.waitForTransactionReceipt({ hash });
         if (r.status !== 'success') throw new Error(`Creating the agent failed: ${hash}`);
         mark({ key: 'create', links: [{ label: 'creation', href: `${HASHSCAN}/transaction/${hash}` }, { label: 'account', href: `${HASHSCAN}/contract/${predicted}` }] });
