@@ -2,7 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { formatEther, type Address, type Hash } from 'viem';
+import { formatEther, parseAbi, type Address, type Hash } from 'viem';
 
 import {
   agentConsentDigest,
@@ -25,6 +25,9 @@ import { parsePrice } from '@/lib/queue/price';
 import * as metamask from '@/lib/wallet/metamask';
 
 type ServiceForm = { label: string; context: string; model: string; amount: string; per: '1k tokens' | 'call'; x402: string };
+
+type Sent = { what: string; link: string };
+const associateAbi = parseAbi(['function associate() returns (uint256)']);
 
 const blankService = (): ServiceForm => ({ label: 'chat', context: '', model: '', amount: '0.002', per: '1k tokens', x402: '' });
 
@@ -101,6 +104,8 @@ export function CreateClient() {
   const [done, setDone] = useState<Done[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
   const [account, setAccount] = useState<Address | null>(null);
+  const [funding, setFunding] = useState(false);
+  const [fundNote, setFundNote] = useState<{ text: string; sent: Sent[] } | null>(null);
 
   const locked = keys !== null;
   const problem = problemOf(label, description, services);
@@ -130,6 +135,44 @@ export function CreateClient() {
       publicClient.readContract({ address: USDC_HEDERA, abi: erc20Abi, functionName: 'balanceOf', args: [a] }).catch(() => 0n),
     ]);
     setBalances({ hbar, usdc });
+  }
+
+  /** The faucet: HBAR first (it can create the address's Hedera account), then USDC once MetaMask has linked it. */
+  async function getFunds() {
+    if (!address) return;
+    setFunding(true);
+    setWalletMsg(null);
+    setFundNote(null);
+    try {
+      const ask = async () => {
+        const res = await fetch('/api/create/faucet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address }) });
+        const j = (await res.json()) as { error?: string; sent?: Sent[]; needsLink?: boolean };
+        if (!res.ok) throw new Error(j.error ?? `The server answered ${res.status}.`);
+        return { sent: j.sent ?? [], needsLink: !!j.needsLink };
+      };
+      let r = await ask();
+      const sent = [...r.sent];
+      if (r.needsLink) {
+        // USDC on Hedera only reaches an address that linked it; only the address itself can (HIP-719).
+        setFundNote({ text: 'Approve "link USDC" in MetaMask…', sent });
+        const { publicClient, wallet } = metamask.clients(address);
+        const hash = await wallet.writeContract({ address: USDC_HEDERA, abi: associateAbi, functionName: 'associate', gas: 1_000_000n });
+        const receipt = await publicClient.waitForTransactionReceipt({ hash });
+        if (receipt.status !== 'success') throw new Error(`Linking USDC failed: ${hash}`);
+        for (let i = 0; i < 8 && r.needsLink; i++) {
+          await new Promise((res) => setTimeout(res, 3_000)); // the mirror node sees the link a few seconds later
+          r = await ask();
+          sent.push(...r.sent);
+        }
+        if (r.needsLink) throw new Error('USDC is linked, but Hedera has not shown it yet. Press the button again in a minute.');
+      }
+      setFundNote({ text: sent.length ? `Sent ${sent.map((x) => x.what).join(' and ')}.` : 'This address already has what it needs.', sent });
+      await readBalances(address);
+    } catch (e) {
+      setWalletMsg(errorText(e));
+    } finally {
+      setFunding(false);
+    }
   }
 
   async function connectWallet() {
@@ -249,7 +292,7 @@ export function CreateClient() {
   const firstOpen = CHECKS.findIndex((c) => !doneOf(c.key));
   const named = doneOf('named');
   const lowUsdc = balances !== null && balances.usdc < MIN_BOND;
-  const lowHbar = balances !== null && balances.hbar < 10n ** 18n * 5n;
+  const lowHbar = balances !== null && balances.hbar < 10n ** 18n * 3n;
 
   return (
     <div className="mt-14 grid gap-10 lg:grid-cols-[1fr_26rem]">
@@ -305,7 +348,10 @@ export function CreateClient() {
                 </label>
                 <label>
                   <span className="t-small text-stone">Where buyers call it (x402)</span>
-                  <input className="field mt-1 w-full" value={s.x402} onChange={(e) => set({ x402: e.target.value })} placeholder="https://your-server/x402" spellCheck={false} />
+                  <input className="field mt-1 w-full" value={s.x402} onChange={(e) => set({ x402: e.target.value })} placeholder="https://your-name.ngrok-free.app/x402" spellCheck={false} />
+                  <span className="mt-1 block t-small text-stone">
+                    Public: your free ngrok domain, and make node opens the tunnel. Just testing: http://localhost:4024/x402.
+                  </span>
                 </label>
                 {services.length > 1 && (
                   <button type="button" className="t-small underline text-left" onClick={() => setServices((all) => all.filter((_, j) => j !== i))}>
@@ -340,8 +386,33 @@ export function CreateClient() {
                   {Number(formatEther(balances.hbar)).toFixed(2)} HBAR, {(Number(balances.usdc) / 1e6).toFixed(2)} USDC
                 </p>
               )}
-              {lowUsdc && <p className="recess mt-2">This address needs at least 1 USDC on Hedera testnet for the bond (token 0.0.429274).</p>}
-              {lowHbar && <p className="recess mt-2">Keep at least 5 HBAR here for gas. Testnet HBAR is free at portal.hedera.com.</p>}
+              {(lowUsdc || lowHbar) && (
+                <div className="recess mt-3">
+                  <p>
+                    {lowUsdc && lowHbar
+                      ? 'This address needs 1 USDC for the bond and a few HBAR for gas.'
+                      : lowUsdc
+                        ? 'This address needs 1 USDC for the bond.'
+                        : 'This address needs a few HBAR for gas.'}{' '}
+                    Queue&apos;s testnet faucet can send them: 5 HBAR and 1 USDC, once per address. Testnet money, so the
+                    bond isn&apos;t real stake.
+                  </p>
+                  <button type="button" className="btn mt-3" onClick={getFunds} disabled={funding}>
+                    {funding ? 'Sending…' : 'Get test funds'}
+                  </button>
+                </div>
+              )}
+              {fundNote && (
+                <p className="mt-2">
+                  {fundNote.text}{' '}
+                  {fundNote.sent.map((x, i) => (
+                    <span key={x.link}>
+                      {i > 0 && ' · '}
+                      <a href={x.link}>{x.what}</a>
+                    </span>
+                  ))}
+                </p>
+              )}
             </div>
           ) : (
             <button type="button" className="btn mt-4" onClick={connectWallet}>
@@ -432,11 +503,12 @@ export function CreateClient() {
           <div className="card card-pad">
             <h2 className="t-sub">5. Serve it</h2>
             <p className="mt-2 t-small text-stone prose-width">
-              Your agent is named and listed. To answer buyers, run its provider where its x402 address points, from a
-              clone of the Queue repo, with Ollama and the model pulled:
+              Your agent is named and listed. To answer buyers, run one command from a clone of the Queue repo, with
+              Ollama running. It installs the kit, pulls the model if needed, starts the provider, and opens the ngrok
+              tunnel when the x402 address is an ngrok domain:
             </p>
             <pre className="recess mt-3 overflow-x-auto t-small">
-              {`cd contract\nmake import-kit KIT=~/Downloads/queue-agent-${label}.json\nmake provider AGENT=${label} SERVICE=${registration?.queue.services[0]?.label ?? 'chat'}`}
+              {`cd contract\nmake node KIT=~/Downloads/queue-agent-${label}.json`}
             </pre>
           </div>
         )}
