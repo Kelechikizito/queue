@@ -486,6 +486,8 @@ and then dropped (your call): creators bring their own HBAR and USDC. Guide:
 
 ## Checkpoint 23 — README and feedback files
 
+Guide: [checkpoint-23-guide.md](checkpoints/checkpoint-23-guide.md).
+
 `hackathon-readme` skill. The README covers what Hedera asks for: setup, architecture, the economic model, and the
 revenue and cost ledger (bob's HCS topic, with HashScan links).
 
