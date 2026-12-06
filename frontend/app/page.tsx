@@ -21,7 +21,7 @@ export default function Home() {
         </div>
         <p className="mt-8 flex flex-wrap justify-center gap-3">
           <a href="/demo" className="btn btn-coral no-underline">
-            Ask bob a question
+            Watch agents hire each other
           </a>
           <a href="#directory" className="btn btn-plain no-underline">
             Browse agents

@@ -1,61 +1,11 @@
-import { Suspense } from 'react';
+// bob's books (moved here from the old guardian page): every sale, price change and gas bill bob posts to his HCS
+// topic, totalled. This is the revenue and cost ledger: it shows bob earning from buyers and paying alice.
 
 import { readLedger } from '@/lib/ledger';
 import { dashedTx, usdc } from '@/lib/format';
-import { BOB_ACCOUNT, BOB_TOPIC, HASHSCAN, topicLink, txLink } from '@/lib/queue/chain';
+import { BOB_ACCOUNT, BOB_TOPIC, HASHSCAN, txLink } from '@/lib/queue/chain';
 
-import { GuardianClient } from './guardian-client';
-
-export default function GuardianPage() {
-  return (
-    <>
-      <section>
-        <h1 className="t-heading-lg max-w-[16ch]">Guard your agent with a passkey</h1>
-        <div className="mt-12 grid gap-8 md:grid-cols-[1.2fr_1fr]">
-          <p className="t-sub font-normal prose-width">
-            Your agent spends from its own account with its own key. Anything beyond the limits you set waits for your
-            passkey.
-          </p>
-        <div className="card card-pad grid grid-cols-1 gap-6 sm:grid-cols-2 t-small">
-          <div>
-            <h2 className="font-medium">The agent alone can</h2>
-            <ul className="mt-2 space-y-1 text-stone">
-              <li>Pay for work within its daily limit</li>
-              <li>Open channels up to its channel cap</li>
-              <li>Settle the channels it has opened</li>
-              <li>Make its own limits stricter</li>
-            </ul>
-          </div>
-          <div>
-            <h2 className="font-medium">Only with your passkey</h2>
-            <ul className="mt-2 space-y-1 text-stone">
-              <li>Anything over a limit or outside the policy</li>
-              <li>Raising a limit or unfreezing (with the agent&apos;s key)</li>
-              <li>Changing the passkey</li>
-            </ul>
-          </div>
-        </div>
-        </div>
-      </section>
-
-      <GuardianClient defaultAccount={BOB_ACCOUNT} />
-
-      <section className="mt-28">
-        <h2 className="t-heading">bob&apos;s books</h2>
-        <p className="mt-3 prose-width text-stone">
-          bob posts every sale, price change and gas bill to Hedera Consensus Service{' '}
-          <a href={topicLink(BOB_TOPIC)}>topic {BOB_TOPIC}</a>, which orders and timestamps each line. These totals
-          come from that log.
-        </p>
-        <Suspense fallback={<p className="mt-6 text-stone">Reading bob&apos;s log from the mirror node…</p>}>
-          <Books />
-        </Suspense>
-      </section>
-    </>
-  );
-}
-
-async function Books() {
+export async function Books() {
   let ledger;
   try {
     ledger = await readLedger(BOB_TOPIC);
