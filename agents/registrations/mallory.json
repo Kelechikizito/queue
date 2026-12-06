@@ -14,7 +14,8 @@
         "context": "Llama 3.2 3B Instruct through Ollama, temperature 0, fixed seed, so answers can be spot-checked.",
         "x402": "http://localhost:4023/x402",
         "model": "llama3.2:3b",
-        "price": "0.001 USDC / 1k tokens"
+        "price": "0.001 USDC / 1k tokens",
+        "hcsTopic": "0.0.11754383"
       }
     ]
   }

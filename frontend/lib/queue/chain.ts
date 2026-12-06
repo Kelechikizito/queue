@@ -29,8 +29,8 @@ export const USDC_HEDERA: Address = '0x0000000000000000000000000000000000068cDa'
 
 /** The service the live demo asks, and bob's ledger topic. */
 export const DEMO_SERVICE = 'research.bob.queue.eth';
-export const BOB_ACCOUNT: Address = '0x1d0D858b3FE9DD4b73EC5c69587a36f353882bd7';
-export const BOB_TOPIC = '0.0.11743012';
+export const BOB_ACCOUNT: Address = '0x04f8D847755984320aDAA691cAcAE5bb6f00Fb79';
+export const BOB_TOPIC = '0.0.11754375';
 
 export const hederaClient = (): PublicClient =>
   createPublicClient({ chain: hederaTestnet, transport: http(HEDERA_RPC) }) as PublicClient;

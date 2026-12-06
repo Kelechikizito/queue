@@ -40,8 +40,11 @@ MIN_BOND          := 1000000
 # 2 USDC, 5 USDC, 2 USDC. Anything past it is held for a human (checkpoint 15).
 POLICY            ?= (2000000,5000000,2000000)
 # The human's passkey public key (x,y), enrolled on the guardian page (checkpoint 18). Zero: no guardian, so held
-# calls can only expire or be cancelled (checkpoint 16).
-GUARDIAN          ?= (0x0000000000000000000000000000000000000000000000000000000000000000,0x0000000000000000000000000000000000000000000000000000000000000000)
+# calls can only expire or be cancelled (checkpoint 16). bob has one (enrolled 2026-12-06 on the hosted /guardian);
+# alice and mallory were created without, and the guardian is part of the account's address, so keep it per agent.
+NO_GUARDIAN       := (0x0000000000000000000000000000000000000000000000000000000000000000,0x0000000000000000000000000000000000000000000000000000000000000000)
+BOB_GUARDIAN      := (0xa3a35ed96a5465ec10da6dcb0348ea9304d8aa9643cb16af70c4eecc2d86fe98,0x64b1092fa29357a7b65c2ed6eba517e7947b0aed989e16dfbe2fdd23697b821b)
+GUARDIAN          ?= $(if $(filter bob,$(AGENT)),$(BOB_GUARDIAN),$(NO_GUARDIAN))
 
 # Live on Hedera testnet since checkpoint 10 (documents/deployments.md). Override on the command line if redeployed.
 FACTORY       ?= 0xe416E3c25F5F041607FC0e760EB7ECa0f6E1CfA0
@@ -59,15 +62,14 @@ REGISTRAR     ?= 0xD739Ffb80d636722EcCB9c836bb8b0Af35CA425f
 
 # The operator and service the provider targets run (agents/registrations/$(AGENT).json).
 AGENT         ?= alice
-AGENT_ACCOUNT ?= 0x02B6cC30dF2e3d1F3A64f5C220e958542706069E
+AGENT_ACCOUNT ?= 0x7386734539BEF29b2C35b169d08B788d53c9f173
 SERVICE       ?= llama-3b
 
 # The buyer and its AgentAccount (checkpoint 13), or `wallet` for a plain wallet buyer (carol, checkpoint 14).
-# bob's account was made at checkpoint 13; `make account-of AGENT=bob` no longer shows it, because the address depends
-# on the registration file it was made with and bob's file has changed since.
+# bob's account since the checkpoint 22 redeploy (with his passkey as guardian); `make account-of AGENT=bob` shows it.
 BUYER         ?= bob
-BUYER_ACCOUNT ?= 0x1d0D858b3FE9DD4b73EC5c69587a36f353882bd7
-BOB_ACCOUNT   := 0x1d0D858b3FE9DD4b73EC5c69587a36f353882bd7
+BUYER_ACCOUNT ?= 0x04f8D847755984320aDAA691cAcAE5bb6f00Fb79
+BOB_ACCOUNT   := 0x04f8D847755984320aDAA691cAcAE5bb6f00Fb79
 
 # The most bob's account lets the relayer collect for gas (USDC units): 2 USDC.
 GAS_CAP       ?= 2000000

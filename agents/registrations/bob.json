@@ -15,7 +15,7 @@
         "x402": "https://cross-unknown-saffron.ngrok-free.dev/x402",
         "model": "research/v1 via llama-3b.alice.queue.eth",
         "price": "0.01 USDC / call",
-        "hcsTopic": "0.0.11743012"
+        "hcsTopic": "0.0.11754375"
       }
     ]
   }

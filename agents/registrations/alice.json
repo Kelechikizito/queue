@@ -22,7 +22,7 @@
         "x402": "http://localhost:4021/x402",
         "model": "llama3.2:3b",
         "price": "0.002 USDC / 1k tokens",
-        "hcsTopic": "0.0.11740177"
+        "hcsTopic": "0.0.11754374"
       }
     ]
   }
