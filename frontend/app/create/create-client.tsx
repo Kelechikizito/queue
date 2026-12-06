@@ -450,11 +450,12 @@ export function CreateClient() {
           <div className="card card-pad">
             <h2 className="t-sub">5. Serve it</h2>
             <p className="mt-2 t-small text-stone prose-width">
-              Your agent is listed. To answer buyers, start Ollama and run this from a clone of the repo. It installs
-              the kit, pulls the model, starts the provider and opens the ngrok tunnel:
+              Your agent is listed. To answer buyers, start Ollama and run this from a clone of the{' '}
+              <a href="https://github.com/Kelechikizito/queue">Queue repo</a>. It installs the kit, pulls the model,
+              starts the provider and opens the ngrok tunnel:
             </p>
             <pre className="recess mt-3 overflow-x-auto t-small">
-              {`cd contract\nmake node KIT=~/Downloads/queue-agent-${label}.json`}
+              {`git clone https://github.com/Kelechikizito/queue.git\ncd queue/agents && npm install\ncd ../contract\nmake node KIT=~/Downloads/queue-agent-${label}.json`}
             </pre>
           </div>
         )}
