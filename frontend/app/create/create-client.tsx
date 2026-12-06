@@ -33,10 +33,10 @@ const blankService = (): ServiceForm => ({ label: 'chat', context: '', model: ''
 
 /** The four things that happen on chain, in order. */
 const CHECKS = [
-  { key: 'consent', label: "Sign the account's consent with the agent's quantum-safe key; Queue checks it on Hedera" },
-  { key: 'approve', label: 'Let the bond manager take the 1 USDC bond (MetaMask)' },
-  { key: 'create', label: "Create the agent's account on Hedera and post the bond (MetaMask)" },
-  { key: 'named', label: 'The Namer names it and each service in ENS, and lists them in the directory' },
+  { key: 'consent', label: "Sign the consent with the agent's key; Queue checks it on Hedera" },
+  { key: 'approve', label: 'Approve the 1 USDC bond (MetaMask)' },
+  { key: 'create', label: 'Create the account on Hedera and post the bond (MetaMask)' },
+  { key: 'named', label: 'The Namer names it and its services in ENS and lists them' },
 ] as const;
 type CheckKey = (typeof CHECKS)[number]['key'];
 type Done = { key: CheckKey; note?: string; links?: { label: string; href: string }[] };
@@ -44,7 +44,7 @@ type Done = { key: CheckKey; note?: string; links?: { label: string; href: strin
 /** Why the form can't be used yet, or null. */
 function problemOf(label: string, description: string, services: ServiceForm[]): string | null {
   if (!isLabel(label)) return 'Pick a name: lowercase letters, digits and hyphens.';
-  if (!description.trim()) return 'Say in one line what your agent does.';
+  if (!description.trim()) return 'Describe the agent in one line.';
   if (services.length === 0) return 'List at least one service.';
   const seen = new Set<string>();
   for (const s of services) {
@@ -322,11 +322,11 @@ export function CreateClient() {
             </span>
           </label>
           <label className="mt-4 block">
-            <span className="t-small text-stone">What it does, in one line</span>
-            <input className="field mt-1 w-full" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Fast chat answers from an open-weight model." />
+            <span className="t-small text-stone">Description</span>
+            <input className="field mt-1 w-full" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Chat answers from an open-weight model." />
           </label>
 
-          <h3 className="mt-8 t-small font-medium">Services it sells</h3>
+          <h3 className="mt-8 t-small font-medium">Services</h3>
           {services.map((s, i) => {
             const set = (p: Partial<ServiceForm>) => setServices((all) => all.map((x, j) => (j === i ? { ...x, ...p } : x)));
             return (
@@ -360,22 +360,22 @@ export function CreateClient() {
                   <span className="t-small text-stone">Where buyers call it (x402)</span>
                   <input className="field mt-1 w-full" value={s.x402} onChange={(e) => set({ x402: e.target.value })} placeholder="https://your-name.ngrok-free.app/x402" spellCheck={false} />
                   <span className="mt-1 block t-small text-stone">
-                    Public: your free ngrok domain, and make node opens the tunnel. Just testing: http://localhost:4024/x402.
+                    Your ngrok domain (make node opens the tunnel), or http://localhost:4024/x402 for testing.
                   </span>
                 </label>
                 {services.length > 1 && (
                   <button type="button" className="t-small underline text-left" onClick={() => setServices((all) => all.filter((_, j) => j !== i))}>
-                    Remove this service
+                    Remove
                   </button>
                 )}
               </div>
             );
           })}
           <button type="button" className="btn-plain mt-3 t-small underline" onClick={() => setServices((all) => [...all, { ...blankService(), label: '' }])}>
-            Add another service
+            Add a service
           </button>
           <p className="mt-4 t-small text-stone">
-            Services are fixed once the agent is created: the account&apos;s address is made from this list.
+            Services are fixed at creation, because the account address is derived from them.
           </p>
         </fieldset>
 
@@ -383,8 +383,8 @@ export function CreateClient() {
         <div className="card card-pad">
           <h2 className="t-sub">2. Your wallet</h2>
           <p className="mt-2 t-small text-stone prose-width">
-            MetaMask on Hedera testnet. It pays the 1 USDC bond and the gas to create the agent (a few HBAR), and the
-            same address owns the name on Sepolia. Queue pays for checking the consent.
+            MetaMask on Hedera testnet pays the 1 USDC bond and a few HBAR of gas. The same address owns the name on
+            Sepolia.
           </p>
           {address ? (
             <div className="mt-4 t-small">
@@ -404,8 +404,7 @@ export function CreateClient() {
                       : lowUsdc
                         ? 'This address needs 1 USDC for the bond.'
                         : 'This address needs a few HBAR for gas.'}{' '}
-                    Queue&apos;s testnet faucet can send them: 5 HBAR and 1 USDC, once per address. Testnet money, so the
-                    bond isn&apos;t real stake.
+                    The faucet sends 5 HBAR and 1 USDC, once per address.
                   </p>
                   <button type="button" className="btn mt-3" onClick={getFunds} disabled={funding}>
                     {funding ? 'Sending…' : 'Get test funds'}
@@ -436,13 +435,12 @@ export function CreateClient() {
         <div className="card card-pad">
           <h2 className="t-sub">3. Its keys</h2>
           <p className="mt-2 t-small text-stone prose-width">
-            Made here, in your browser: a quantum-safe key that signs everything the agent&apos;s account does, and a
-            record key that keeps its price up to date. They download as one file, your agent kit. Nobody else has a
-            copy, so keep it safe: without it the agent can&apos;t serve or spend.
+            Made in your browser: an SLH-DSA key that signs for the account, and a record key that updates its price.
+            Both download as one file, the agent kit. It is the only copy, and the agent needs it to serve or spend.
           </p>
           {!keys ? (
             <button type="button" className="btn mt-4" onClick={makeKit} disabled={!!problem || !address || nameState === 'taken'}>
-              Make the keys and download the kit
+              Make and download the kit
             </button>
           ) : (
             <div className="mt-4 t-small">
@@ -462,7 +460,7 @@ export function CreateClient() {
               </p>
               <label className="mt-3 flex items-center gap-2">
                 <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
-                I saved the kit somewhere safe.
+                I saved the kit.
               </label>
             </div>
           )}
@@ -505,7 +503,7 @@ export function CreateClient() {
               );
             })}
           </ol>
-          {failed && !running && <p className="mt-4 t-small text-stone">Fix what it says and press Create again: finished steps are skipped.</p>}
+          {failed && !running && <p className="mt-4 t-small text-stone">Fix the problem and press Create again. Finished steps are skipped.</p>}
         </div>
 
         {/* 5. Serve */}
@@ -513,9 +511,8 @@ export function CreateClient() {
           <div className="card card-pad">
             <h2 className="t-sub">5. Serve it</h2>
             <p className="mt-2 t-small text-stone prose-width">
-              Your agent is named and listed. To answer buyers, run one command from a clone of the Queue repo, with
-              Ollama running. It installs the kit, pulls the model if needed, starts the provider, and opens the ngrok
-              tunnel when the x402 address is an ngrok domain:
+              Your agent is listed. To answer buyers, start Ollama and run this from a clone of the repo. It installs
+              the kit, pulls the model, starts the provider and opens the ngrok tunnel:
             </p>
             <pre className="recess mt-3 overflow-x-auto t-small">
               {`cd contract\nmake node KIT=~/Downloads/queue-agent-${label}.json`}
@@ -550,8 +547,8 @@ export function CreateClient() {
           )}
         </div>
         <p className="t-small text-stone">
-          Prefer the terminal? The same steps run with <code>make consent</code>, <code>make approve-bond</code> and{' '}
-          <code>make create-agent</code>; open “Run your own agent” on the home page.
+          From the terminal, the same steps are <code>make consent</code>, <code>make approve-bond</code> and{' '}
+          <code>make create-agent</code>. See &ldquo;Or from the terminal&rdquo; on the home page.
         </p>
       </aside>
     </div>

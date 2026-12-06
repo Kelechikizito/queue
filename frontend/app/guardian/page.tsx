@@ -10,15 +10,15 @@ export default function GuardianPage() {
   return (
     <>
       <section>
-        <h1 className="t-heading-lg max-w-[16ch]">Your agent can&apos;t run off with your keys.</h1>
+        <h1 className="t-heading-lg max-w-[16ch]">Guard your agent with a passkey</h1>
         <div className="mt-12 grid gap-8 md:grid-cols-[1.2fr_1fr]">
           <p className="t-sub font-normal prose-width">
-            An agent spends from its own account, signed with its own quantum-safe key. You keep a passkey on your
-            phone or laptop. The account holds back anything outside the limits you set, until your passkey says yes.
+            Your agent spends from its own account with its own key. Anything beyond the limits you set waits for your
+            passkey.
           </p>
         <div className="card card-pad grid grid-cols-1 gap-6 sm:grid-cols-2 t-small">
           <div>
-            <h2 className="font-medium">The agent can, alone</h2>
+            <h2 className="font-medium">The agent alone can</h2>
             <ul className="mt-2 space-y-1 text-stone">
               <li>Pay for work within its daily limit</li>
               <li>Open channels up to its channel cap</li>
@@ -29,8 +29,8 @@ export default function GuardianPage() {
           <div>
             <h2 className="font-medium">Only with your passkey</h2>
             <ul className="mt-2 space-y-1 text-stone">
-              <li>Anything over a limit, or any call the policy doesn&apos;t know</li>
-              <li>Raising a limit or unfreezing (and the agent&apos;s key must sign too)</li>
+              <li>Anything over a limit or outside the policy</li>
+              <li>Raising a limit or unfreezing (with the agent&apos;s key)</li>
               <li>Changing the passkey</li>
             </ul>
           </div>
@@ -43,9 +43,9 @@ export default function GuardianPage() {
       <section className="mt-28">
         <h2 className="t-heading">bob&apos;s books</h2>
         <p className="mt-3 prose-width text-stone">
-          bob&apos;s research agent posts every sale, every price change and every gas bill to a public Hedera
-          Consensus Service log, <a href={topicLink(BOB_TOPIC)}>topic {BOB_TOPIC}</a>. Hedera orders and timestamps
-          each line, so bob can&apos;t rewrite his own history. These totals are added up from that log.
+          bob posts every sale, price change and gas bill to Hedera Consensus Service{' '}
+          <a href={topicLink(BOB_TOPIC)}>topic {BOB_TOPIC}</a>, which orders and timestamps each line. These totals
+          come from that log.
         </p>
         <Suspense fallback={<p className="mt-6 text-stone">Reading bob&apos;s log from the mirror node…</p>}>
           <Books />
@@ -63,9 +63,9 @@ async function Books() {
     return <p className="recess mt-6">Couldn&apos;t read bob&apos;s log: {e instanceof Error ? e.message : String(e)}.</p>;
   }
   const totals = [
-    { label: 'Earned from buyers', value: ledger.revenue },
-    { label: 'Paid other agents for work', value: -ledger.cost },
-    { label: 'Paid back for gas', value: -ledger.gas },
+    { label: 'Earned', value: ledger.revenue },
+    { label: 'Paid to agents', value: -ledger.cost },
+    { label: 'Gas', value: -ledger.gas },
     { label: 'Kept', value: ledger.margin },
   ];
   return (

@@ -106,8 +106,8 @@ export function GuardianClient({ defaultAccount }: { defaultAccount: Address }) 
         {passkey ? (
           <>
             <p className="mt-2 t-small text-stone">
-              Made on this device {new Date(passkey.createdAt).toLocaleDateString()}. Its public key is the
-              account&apos;s guardian: give it to the operator when the agent is created.
+              Made on this device on {new Date(passkey.createdAt).toLocaleDateString()}. Give its public key to the
+              operator when they create the agent.
             </p>
             <dl className="mt-3 t-small break-all">
               <dt className="text-stone">x</dt>
@@ -127,8 +127,7 @@ export function GuardianClient({ defaultAccount }: { defaultAccount: Address }) 
         ) : (
           <>
             <p className="mt-2 t-small text-stone">
-              Your phone or laptop makes the key and keeps it. You unlock it with your fingerprint, face or PIN. It
-              never leaves the device.
+              Your device makes and keeps the key. You unlock it with your fingerprint, face or PIN.
             </p>
             <button className="btn btn-grass mt-5" onClick={signUp}>
               Create a passkey
@@ -160,9 +159,8 @@ export function GuardianClient({ defaultAccount }: { defaultAccount: Address }) 
 
         {state && !state.ready && (
           <p className="mt-6 prose-width">
-            This account was made before passkeys existed in Queue. Approvals, freezing and limits arrive with the
-            redeploy of the agent contracts. Until then you can make your passkey here, ready to name as the
-            guardian of a new account.
+            This account predates passkeys, so it has no approvals, freezing or limits. You can still make a passkey
+            here to guard a new account.
           </p>
         )}
 
@@ -190,16 +188,16 @@ export function GuardianClient({ defaultAccount }: { defaultAccount: Address }) 
               </div>
             </dl>
 
-            {!state.guardian && <p className="mt-6 text-stone">This account has no passkey guardian: held calls can only expire.</p>}
+            {!state.guardian && <p className="mt-6 text-stone">No passkey guards this account, so held calls expire.</p>}
             {state.guardian && !mine && (
               <p className="mt-6 text-stone">
-                {passkey ? 'Your passkey is not this account\'s guardian.' : 'Create or bring the guardian\'s passkey to act on this account.'}
+                {passkey ? 'Your passkey is not this account\'s guardian.' : 'Use the guardian\'s passkey to act on this account.'}
               </p>
             )}
 
             <h3 className="mt-10 font-medium">Waiting for you ({state.held.length})</h3>
             {state.held.length === 0 ? (
-              <p className="mt-2 t-small text-stone">Nothing is held. The agent is staying inside its limits.</p>
+              <p className="mt-2 t-small text-stone">Nothing is waiting.</p>
             ) : (
               <ul className="mt-3 divide-y divide-mist border-y border-mist">
                 {state.held.map((h) => (
@@ -228,7 +226,7 @@ export function GuardianClient({ defaultAccount }: { defaultAccount: Address }) 
             <div className="mt-10 flex flex-wrap items-start gap-10">
               <div className="max-w-xs">
                 <h3 className="font-medium">Freeze the agent</h3>
-                <p className="mt-1 t-small text-stone">Every call it signs is held until you approve it. Unfreezing needs your passkey and the agent&apos;s key.</p>
+                <p className="mt-1 t-small text-stone">Holds every call until you approve it. Unfreezing needs your passkey and the agent&apos;s key.</p>
                 <button className="btn btn-coral mt-3" disabled={!mine || state.frozen || !!busy} onClick={() => act('freeze', ZERO, {}, 'Freeze')}>
                   {busy === 'Freeze' ? 'Freezing…' : state.frozen ? 'Frozen' : 'Freeze now'}
                 </button>
@@ -256,7 +254,7 @@ function Tighten({ policy, disabled, onTighten }: { policy: Policy; disabled: bo
   return (
     <div className="max-w-sm">
       <h3 className="font-medium">Lower the limits</h3>
-      <p className="mt-1 t-small text-stone">Your passkey can make them stricter on its own. Raising them needs the agent&apos;s key too.</p>
+      <p className="mt-1 t-small text-stone">Your passkey alone can lower them. Raising them needs the agent&apos;s key too.</p>
       <div className="mt-3 grid grid-cols-2 gap-3 t-small">
         <label>
           Daily limit (USDC)
@@ -267,7 +265,7 @@ function Tighten({ policy, disabled, onTighten }: { policy: Policy; disabled: bo
           <input className="field mt-1" type="number" min={0} step="0.01" value={channel} onChange={(e) => setChannel(Number(e.target.value))} />
         </label>
       </div>
-      {looser && <p className="recess mt-2 t-small">That raises a limit. The passkey alone can only lower them.</p>}
+      {looser && <p className="recess mt-2 t-small">Your passkey can only lower limits.</p>}
       <button
         className="btn btn-plain mt-3"
         disabled={disabled || looser}

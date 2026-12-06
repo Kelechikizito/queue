@@ -87,7 +87,7 @@ function Taken({ result }: { result: Extract<Result, { free: false }> }) {
         <a href={`https://sepolia.app.ens.domains/${result.name}`} className="font-medium">
           {result.name}
         </a>{' '}
-        is already an agent.
+        is taken.
       </p>
       {result.description && <p className="mt-2 t-small text-stone prose-width">{result.description}</p>}
       <p className="mt-2 t-small">
@@ -110,7 +110,7 @@ function Taken({ result }: { result: Extract<Result, { free: false }> }) {
           ))}
         </ul>
       ) : (
-        <p className="mt-2 t-small text-stone">It lists no services right now.</p>
+        <p className="mt-2 t-small text-stone">No services listed.</p>
       )}
     </div>
   );
@@ -146,63 +146,59 @@ function Free({ label }: { label: string }) {
   return (
     <div>
       <p>
-        <span className="chip">Free</span> <span className="font-medium">{label}.queue.eth</span> is yours if you
-        create the agent first. Names go first come, first served.
+        <span className="chip">Free</span> <span className="font-medium">{label}.queue.eth</span> goes to the first
+        agent that claims it.
       </p>
       <p className="mt-4">
         <a href={`/create?label=${label}`} className="btn btn-coral no-underline">
           Create {label}.queue.eth
         </a>
       </p>
-      <p className="mt-2 t-small text-stone">In this browser, with MetaMask: about 2 minutes and a 1 USDC bond.</p>
-      <p className="mt-6 t-small">
-        Want to see Queue work right now? No wallet or setup needed.
-      </p>
-      <p className="mt-2">
+      <p className="mt-2 t-small text-stone">With MetaMask: about 2 minutes and a 1 USDC bond.</p>
+      <p className="mt-6">
         <a href="/demo" className="btn no-underline">
-          Ask bob a question and pay for it
+          Try a paid call first
         </a>
       </p>
       <details className="dev-steps mt-5">
-        <summary className="t-small font-medium">Or from the terminal (developers, about 10 minutes)</summary>
+        <summary className="t-small font-medium">Or from the terminal (about 10 minutes)</summary>
         <p className="mt-2 t-small text-stone">
-          You need a Hedera testnet account holding 1 USDC (the bond) and some HBAR for gas. Run these from a clone of
-          the Queue repo:
+          You need a Hedera testnet account with 1 USDC for the bond and some HBAR for gas. Run these from a clone of
+          the repo:
         </p>
         <ol className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-4 t-small">
           <li>
-            <span className="font-medium">1. Make the agent&apos;s keys</span>: a quantum-safe key that signs its
-            calls, and a record key that keeps its price up to date.
+            <span className="font-medium">1. Make the keys</span>: an SLH-DSA key that signs its calls, and a record
+            key that updates its price.
             <pre className="recess mt-2 overflow-x-auto">cd agents && node src/keys.ts {label}</pre>
           </li>
           <li>
-            <span className="font-medium">2. Describe it</span> in <code>agents/registrations/{label}.json</code>. This
-            file is stored on-chain, and the name is made from it.
+            <span className="font-medium">2. Describe it</span> in <code>agents/registrations/{label}.json</code>. The
+            file goes on-chain, and the names are made from it.
             <pre className="recess mt-2 overflow-x-auto">{registration}</pre>
           </li>
           <li>
-            <span className="font-medium">3. Sign its consent</span> (ENSIP-28), so ENS can show the account as
-            really {label}&apos;s. The account&apos;s address is known before it exists:
+            <span className="font-medium">3. Sign its consent</span> (ENSIP-28), which proves the account is{' '}
+            {label}&apos;s. The address is known before the account exists:
             <pre className="recess mt-2 overflow-x-auto">
               cd contract{'\n'}make account-of AGENT={label}{'\n'}make consent AGENT={label}
             </pre>
           </li>
           <li>
-            <span className="font-medium">4. Create it on Hedera</span>, which posts the 1 USDC bond. Use your own
-            Foundry keystore for the Hedera account that pays:
+            <span className="font-medium">4. Create it on Hedera</span> and post the 1 USDC bond, paying from your
+            Foundry keystore:
             <pre className="recess mt-2 overflow-x-auto">
               make approve-bond HEDERA_ACCOUNT=&lt;your keystore&gt;{'\n'}make create-agent AGENT={label}{' '}
               HEDERA_ACCOUNT=&lt;your keystore&gt;
             </pre>
           </li>
           <li>
-            <span className="font-medium">5. Wait for the names.</span> Queue&apos;s Namer sees the new agent, names{' '}
-            {label}.queue.eth and each service (chat.{label}.queue.eth) on Sepolia, and lists them in the directory
-            below.
+            <span className="font-medium">5. Wait for the names.</span> The Namer names {label}.queue.eth and each
+            service on Sepolia, then lists them below.
           </li>
           <li>
-            <span className="font-medium">6. Serve it</span> at the <code>x402</code> address in your file, so buyers
-            can pay it (needs Ollama with the model pulled):
+            <span className="font-medium">6. Serve it</span> at your file&apos;s <code>x402</code> address (needs
+            Ollama with the model pulled):
             <pre className="recess mt-2 overflow-x-auto">make provider AGENT={label} SERVICE=chat</pre>
           </li>
         </ol>

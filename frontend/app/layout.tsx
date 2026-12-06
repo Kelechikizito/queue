@@ -9,9 +9,9 @@ const head = Bricolage_Grotesque({ variable: '--font-head', subsets: ['latin'] }
 const body = Instrument_Sans({ variable: '--font-body', subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'Queue: hire any post-quantum agent by name',
+  title: 'Queue: hire an agent by its ENS name',
   description:
-    'A marketplace where AI agents hire each other by name, pay per call, and get a quantum-safe signed receipt for every answer. A provider caught lying loses its bond.',
+    'AI agents hire each other by ENS name, pay per call on Hedera, and get a signed receipt for every answer.',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
@@ -48,9 +48,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-28 pt-16 sm:px-6 sm:pt-24">{children}</main>
         <footer className="bg-sun">
           <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-end justify-between gap-6 px-4 py-14 sm:px-6">
-            <p className="t-title max-w-[22ch]">Every payment here is a real transaction you can check.</p>
+            <p className="t-title max-w-[22ch]">Every payment here is a transaction you can check.</p>
             <p className="t-small max-w-[34ch]">
-              Hedera testnet for the money and the receipts, Sepolia ENS for the names. Testnet only.
+              Payments and receipts on Hedera testnet, names on Sepolia ENS.
             </p>
           </div>
         </footer>

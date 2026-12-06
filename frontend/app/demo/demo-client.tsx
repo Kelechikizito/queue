@@ -15,10 +15,10 @@ const SAMPLES = [
 
 /** The four checks, in order: what a buyer must see before trusting the next step. */
 const CHECKS = [
-  { key: 'lookup', label: 'Find bob in ENS: payee, price, the key that signs his receipts' },
-  { key: 'offer', label: 'Ask without paying; his price must match ENS' },
-  { key: 'paid', label: 'Pay 0.01 USDC on Hedera, and get the answer' },
-  { key: 'receipt', label: 'Check the receipt was signed by the key in ENS' },
+  { key: 'lookup', label: 'Find bob in ENS: payee, price and receipt key' },
+  { key: 'offer', label: 'Get his offer and match it against ENS' },
+  { key: 'paid', label: 'Pay 0.01 USDC on Hedera and get the answer' },
+  { key: 'receipt', label: 'Check the receipt against his ENS key' },
 ] as const;
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
@@ -85,7 +85,7 @@ export function DemoClient() {
       setRefused(
         e instanceof WalletError
           ? e.message
-          : 'The connection dropped before the answer came back. The payment may still have gone through: check the log below.',
+          : 'The connection dropped. The payment may have gone through: check the log below.',
       );
     } finally {
       setSigning(false);
@@ -166,7 +166,7 @@ export function DemoClient() {
           <div className="mt-2 inline-flex rounded-pill bg-cream p-1 t-small font-medium">
             {(
               [
-                ['house', 'Demo wallet (free for you)'],
+                ['house', 'Demo wallet (free)'],
                 ['own', 'My Hedera wallet'],
               ] as const
             ).map(([v, label]) => (
@@ -181,7 +181,7 @@ export function DemoClient() {
         {payFrom === 'own' && (
           <div className="recess mt-4 t-small">
             {!wallet.PROJECT_ID ? (
-              <p>Paying from your own wallet isn&apos;t set up on this site yet (WalletConnect needs a project id).</p>
+              <p>Wallet payments need a WalletConnect project id, which this site hasn&apos;t set.</p>
             ) : account ? (
               <p className="flex flex-wrap items-center gap-3">
                 <span>
@@ -194,8 +194,8 @@ export function DemoClient() {
             ) : (
               <div>
                 <p>
-                  Use HashPack (or another Hedera wallet) on <strong>testnet</strong>, with testnet USDC linked and at least 0.01 USDC.
-                  Your wallet signs one transfer to bob; Queue&apos;s facilitator pays the network fee.
+                  Use HashPack or another Hedera wallet on <strong>testnet</strong>, with at least 0.01 USDC. You sign
+                  one transfer to bob; Queue&apos;s facilitator pays the fee.
                 </p>
                 <button type="button" className="btn mt-3" onClick={connectWallet} disabled={connecting}>
                   {connecting ? 'Waiting for your wallet…' : 'Connect wallet'}
@@ -227,7 +227,7 @@ export function DemoClient() {
                 </span>
                 <span className={ok ? '' : 'text-stone'}>
                   {c.label}
-                  {busy && c.key === 'paid' && <span className="block t-small">bob&apos;s swarm is working: about a minute.</span>}
+                  {busy && c.key === 'paid' && <span className="block t-small">This takes about a minute.</span>}
                   {failedHere && <span className="recess mt-2 block t-small text-ink">{error.message}</span>}
                 </span>
               </li>
@@ -245,7 +245,7 @@ export function DemoClient() {
 
       <aside aria-label="Receipt">
         {steps.length === 0 && !running ? (
-          <div className="card card-pad t-small text-stone">The receipt prints here, one line for each check that passes.</div>
+          <div className="card card-pad t-small text-stone">The receipt prints here as each check passes.</div>
         ) : (
           <div className="card card-pad receipt">
             <div className="flex items-center justify-between">

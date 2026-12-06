@@ -47,7 +47,7 @@ export function DirectoryTable({ operators }: { operators: Operator[] }) {
     <div>
       <div className="flex flex-wrap items-end gap-4">
         <label className="flex-1 min-w-64">
-          <span className="t-small text-stone">Search by agent, service, model or what it does</span>
+          <span className="t-small text-stone">Search agents, services or models</span>
           <input className="field mt-1" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="alice, llama, research…" />
         </label>
         <label>
@@ -99,12 +99,12 @@ export function DirectoryTable({ operators }: { operators: Operator[] }) {
                     <a href={ens(op.name)}>{op.name} on ENS</a>
                     {op.account && (
                       <span>
-                        Every service pays its quantum-safe wallet{' '}
+                        Paid to{' '}
                         <a href={`${HASHSCAN}/account/${op.account}`}>{short(op.account)}</a>
                       </span>
                     )}
-                    {op.linked && <span className="text-ink">✓ The wallet confirms this name (ENSIP-28, a quantum-safe consent)</span>}
-                    {op.linked === false && <span className="text-ink">⚠ The name lists this wallet, but the wallet doesn&apos;t confirm it</span>}
+                    {op.linked && <span className="text-ink">✓ Wallet confirms this name (ENSIP-28)</span>}
+                    {op.linked === false && <span className="text-ink">⚠ Wallet hasn&apos;t confirmed this name</span>}
                   </p>
                   <div className="overflow-x-auto mt-3">
                     <table className="listing">
@@ -153,7 +153,7 @@ export function DirectoryTable({ operators }: { operators: Operator[] }) {
         })}
         {groups.length === 0 && (
           <li className="card t-small text-stone">
-            Nothing matches &ldquo;{query}&rdquo;. Try an agent or model name, like alice or llama.
+            Nothing matches &ldquo;{query}&rdquo;. Try alice or llama.
           </li>
         )}
       </ul>
