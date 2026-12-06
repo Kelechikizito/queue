@@ -161,7 +161,7 @@ don't paste them to me). Deploy, and send me the URL.
 ## 5. Verified at the stop
 
 - [x] The directory lists alice's and bob's services with their ENS records (local build).
-- [ ] The same, from the hosted URL.
+- [x] The same, from the hosted URL (https://queue-ke6k.vercel.app).
 - [ ] A visitor's question on `/demo` pays bob through ENS's ngrok endpoint; the receipt is checked; the payment and
       the HCS sale line have HashScan links.
 - [ ] The limits hold: the 4th question in an hour is refused.
