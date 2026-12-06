@@ -48,6 +48,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
               <Link href="/create" className="rounded-pill px-4 py-2 no-underline hover:bg-cream">
                 Create an agent
               </Link>
+              <Link href="/mcp" className="rounded-pill px-4 py-2 no-underline hover:bg-cream">
+                Use from AI (MCP)
+              </Link>
             </div>
             <Link href="/demo" className="btn ml-auto no-underline max-sm:hidden">
               Watch agents hire each other
