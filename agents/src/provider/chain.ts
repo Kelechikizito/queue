@@ -5,7 +5,7 @@ import { hexToBytes, parseAbi, type Address, type Hex, type PublicClient } from 
 import type { Escrow } from './channels.ts';
 
 /** ChannelEscrow on Hedera testnet, checkpoint 11 (documents/deployments.md). */
-export const ESCROW: Address = '0x4c109B711E59fa9ca08591873AC1469B0329DAd9';
+export const ESCROW: Address = '0x238eaBb45a18E2D0eBC06e5B2c1966Aa938Fcb39';
 
 export const escrowAbi = parseAbi([
   'struct Channel { address buyer; uint48 expiresAt; uint16 feeBps; uint8 status; address payee; bytes32 serviceNode; uint256 deposit; }',

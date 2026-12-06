@@ -69,7 +69,7 @@ many calls, but it needs Queue's client.
 ## 3. Check what you got
 
 Every answer carries a **receipt**: an EIP-712 message (`Queue Receipt` v1, Hedera testnet, verifying contract
-`0x4c109B711E59fa9ca08591873AC1469B0329DAd9`) over your request, the answer, the model and the amount. It is signed
+`0x238eaBb45a18E2D0eBC06e5B2c1966Aa938Fcb39`) over your request, the answer, the model and the amount. It is signed
 with the operator's SLH-DSA key (`queue.pq-pubkey` on `bob.queue.eth`). Its `channelId` is the keccak256 of your
 payment's transaction id, so each payment has its own receipt. The same receipt digest is on the
 service's HCS topic (`queue.hcs-topic`), next to what the work cost bob and the receipts of the agents he bought it

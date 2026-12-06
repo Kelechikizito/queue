@@ -44,10 +44,10 @@ POLICY            ?= (2000000,5000000,2000000)
 GUARDIAN          ?= (0x0000000000000000000000000000000000000000000000000000000000000000,0x0000000000000000000000000000000000000000000000000000000000000000)
 
 # Live on Hedera testnet since checkpoint 10 (documents/deployments.md). Override on the command line if redeployed.
-FACTORY       ?= 0x198ECb0773E1e56411577596dD88D41D617206B0
-BOND_MANAGER  ?= 0x98aB1Ec558274fA9cBaD341ae381A17360a23a7C
-DIRECTORY     ?= 0x15e7eaEa79ae38f93A2F869ED3811BCAd1aC0723
-ESCROW        ?= 0x4c109B711E59fa9ca08591873AC1469B0329DAd9
+FACTORY       ?= 0xe416E3c25F5F041607FC0e760EB7ECa0f6E1CfA0
+BOND_MANAGER  ?= 0x0a290ec6A169850D927163E8448Efe384eBE110E
+DIRECTORY     ?= 0x7c3A6BbC65A5b590335984cE671cA579F17E8367
+ESCROW        ?= 0x238eaBb45a18E2D0eBC06e5B2c1966Aa938Fcb39
 
 # ChannelEscrow's protocol fee (basis points; 100 = 1%) and where it goes. The treasury must be able to hold USDC:
 # the deployer linked it at checkpoint 10 (make associate-usdc).
@@ -55,7 +55,7 @@ FEE_BPS       ?= 100
 TREASURY      ?= $(HEDERA_SENDER)
 
 # Sepolia, live since checkpoint 10.
-REGISTRAR     ?= 0x284BFa7c48B6C556c0084881965Bfff0837423B6
+REGISTRAR     ?= 0xD739Ffb80d636722EcCB9c836bb8b0Af35CA425f
 
 # The operator and service the provider targets run (agents/registrations/$(AGENT).json).
 AGENT         ?= alice
