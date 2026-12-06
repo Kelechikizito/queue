@@ -66,6 +66,7 @@ Rules:
 - [ ] 18 — The app: directory, live buy-and-receipt demo, guardian page, hosted (was 18–20)
 - [-] 21 — Contract audit: skipped (your call, 2026-12-06)
 - [ ] 22 — Fresh final deploy
+- [ ] 22b — Create an agent from the browser: MetaMask bond, Queue-paid consent, downloadable kit (your call, 2026-12-06)
 - [ ] 23 — README and feedback files
 - [ ] 24 — Video and submit
 
@@ -467,6 +468,13 @@ on that file). The Namer checks it through the account's ERC-1271 and writes `ac
 Also redeployed: `QueueDirectory` (the new escrow needs it) and `QueueRegistrar` (it refuses existing labels, and
 ENSIP-28 can only be written at registration). The step verifier is kept. Guide:
 [checkpoint-22-guide.md](checkpoints/checkpoint-22-guide.md).
+
+## Checkpoint 22b — Create an agent from the browser
+
+Everything `make consent`, `make approve-bond` and `make create-agent` do, from the `/create` page: the agent's keys
+are made in the browser and downloaded as a kit, Queue's guardian-relay wallet pays to check the consent (rate-limited),
+and MetaMask on Hedera's EVM side posts the bond and creates the account. Serving stays on the operator's machine:
+`make import-kit`, then `make provider`. Guide: [checkpoint-22b-guide.md](checkpoints/checkpoint-22b-guide.md).
 
 ## Checkpoint 23 — README and feedback files
 
