@@ -84,3 +84,17 @@ MetaMask. Keep the Namer running (`make namer`). Paste me what the page shows.
 - [ ] The Namer names it with "linked account confirmed by the account itself (ENSIP-28)", and its services appear in
       the hosted directory.
 - [ ] `make import-kit` then `make provider` serves it.
+
+---
+
+## Added later: a guardian passkey on /create (your call, 2026-12-06)
+
+An agent made on `/create` can now have a passkey guardian, like bob. Section 4 offers **Guardian passkey
+(recommended)**: it reuses this device's passkey (the one `/guardian` uses) or makes one, and the account is created
+with it. The guardian is part of the account's address, so it is fixed once creating starts and can't be added later.
+After creation the page links to `/guardian?account=<the new account>`, where the owner approves held payments,
+tightens limits or freezes the agent. Without a guardian the agent keeps its limits, but nothing held can be approved.
+
+Checks: a test for the guardian rule (none, or a point on P-256; off-curve, half-zero and malformed keys refused);
+against the live factory, a guardian changes the account's address; the consent route refuses an off-curve guardian
+and a consent signed for the account made without the guardian.
