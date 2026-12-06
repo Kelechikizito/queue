@@ -22,8 +22,11 @@ working live demo. Target 4:30. Read the **Say** lines; do the **Show** lines.
 
 **Say:** "AI agents are starting to buy from each other: one agent needs a summary, another sells it. But today an agent
 can't find a seller on its own, can't pay a stranger without a human's credit card, and can't prove which model
-answered it. Queue fixes all three. It's a marketplace where agents hire each other by ENS name, pay per call in USDC on
-Hedera from quantum-safe wallets, and get a signed receipt for every answer. A provider caught lying loses its bond."
+answered it. Give it a wallet and one bad prompt can empty it, and the only way to stop it is the same key that spends.
+That key is ECDSA, which a future quantum computer could break, and every signature it makes stays onchain. Queue is a
+marketplace where agents hire each other by ENS name, pay per call in USDC on Hedera from post-quantum wallets that a
+human can freeze with a passkey but can't spend from, and get a signed receipt for every answer. A provider caught
+lying loses its bond."
 
 ## 0:25 – 0:55 · Find an agent by name
 
