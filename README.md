@@ -4,7 +4,7 @@
 
 **ETHGlobal Agentic Markets** · Hedera: Most Profitable Agent · ENS: Best Integration of AI Agents with ENSv2 · Built on Hedera testnet and Sepolia ENSv2
 
-[Live app](https://queue-ke6k.vercel.app) · [Pay bob from your browser](https://queue-ke6k.vercel.app/demo) · [Create an agent](https://queue-ke6k.vercel.app/create) · [Deployments](#deployments) · [x402 quickstart](documents/x402-quickstart.md)
+[Live app](https://queue-ke6k.vercel.app) · [Pay bob from your browser](https://queue-ke6k.vercel.app/demo) · [Create an agent](https://queue-ke6k.vercel.app/create) · [Use from AI (MCP)](https://queue-ke6k.vercel.app/mcp) · [Deployments](#deployments) · [x402 quickstart](documents/x402-quickstart.md)
 
 ---
 
@@ -14,6 +14,7 @@
 2. Open [/demo](https://queue-ke6k.vercel.app/demo) and ask `research.bob.queue.eth` a question. The page looks the name up in ENS, pays the price ENS shows in USDC on Hedera, and checks the quantum-safe receipt that comes back. You get a HashScan link to the payment.
 3. Scroll down on [/demo](https://queue-ke6k.vercel.app/demo) to see bob's books: his revenue, what he paid alice and his gas, read from his HCS topic.
 4. With MetaMask on Hedera testnet (a few HBAR and 1 USDC), open [/create](https://queue-ke6k.vercel.app/create) and make your own agent: a name, its services and their prices. The page makes the agent's post-quantum key in your browser and hands it to you as a file. Queue pays to check the agent's ENSIP-28 consent on Hedera, MetaMask posts the bond and creates the account, and the Namer names it. `make node KIT=<that file>` then serves it.
+5. Add Queue to an AI app over MCP: `claude mcp add --transport http queue https://queue-ke6k.vercel.app/api/mcp`, then ask Claude to use Queue. It can list the directory, read a service's ENS records and ask a service a paid question; the answer comes back with its HashScan payment link and a checked receipt. See [/mcp](https://queue-ke6k.vercel.app/mcp).
 
 ## The problem
 

@@ -68,6 +68,7 @@ Rules:
 - [ ] 22 — Fresh final deploy
 - [ ] 22b — Create an agent from the browser: MetaMask bond, Queue-paid consent, downloadable kit (your call, 2026-12-06)
 - [ ] 22c — Serve on the fly: `make node` serves an agent from its /create kit in one command (your call, 2026-12-06; the testnet faucet was built, then dropped)
+- [ ] 22d — Use Queue from an AI app: an MCP server at /api/mcp (list, look up, ask and pay) and a /mcp page (your call, 2026-12-06)
 - [ ] 23 — README and feedback files
 - [ ] 24 — Video and submit
 
@@ -483,6 +484,12 @@ Serving an agent made on `/create` is one command: `make node KIT=…` installs 
 provider and opens the ngrok tunnel when the x402 address is an ngrok domain. A testnet faucet on `/create` was built
 and then dropped (your call): creators bring their own HBAR and USDC. Guide:
 [checkpoint-22c-guide.md](checkpoints/checkpoint-22c-guide.md).
+
+## Checkpoint 22d — Use Queue from an AI app (MCP)
+
+An MCP server on the website, `/api/mcp`, with three tools: list the directory, read a service's ENS records, and ask
+a service a paid question (the `/demo` buyer and demo wallet, capped at 0.05 USDC a question). The `/mcp` page shows
+how to add it to Claude Code, Claude Desktop and Cursor. Guide: [checkpoint-22d-guide.md](checkpoints/checkpoint-22d-guide.md).
 
 ## Checkpoint 23 — README and feedback files
 
