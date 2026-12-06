@@ -36,7 +36,7 @@ const CHECKS = [
   { key: 'named', label: 'The Namer names it and its services in ENS and lists them' },
 ] as const;
 type CheckKey = (typeof CHECKS)[number]['key'];
-type Done = { key: CheckKey; note?: string; links?: { label: string; href: string }[] };
+type Done = { key: CheckKey; note?: string; items?: string[]; links?: { label: string; href: string }[] };
 
 /** Why the form can't be used yet, or null. */
 function problemOf(label: string, description: string, services: ServiceForm[]): string | null {
@@ -239,7 +239,7 @@ export function CreateClient() {
         if (r && 'free' in r && !r.free && r.services.length >= registration.queue.services.length) {
           mark({
             key: 'named',
-            note: [`${label}.queue.eth`, ...r.services.map((s) => s.name)].join(', '),
+            items: [`${label}.queue.eth`, ...r.services.map((s) => s.name)],
             links: [{ label: 'in the ENS app', href: `https://sepolia.app.ens.domains/${label}.queue.eth` }, { label: 'directory', href: '/' }],
           });
           return;
@@ -417,6 +417,13 @@ export function CreateClient() {
                   <span className={d ? '' : 'text-stone'}>
                     {c.label}
                     {d?.note && <span className="block t-small text-stone">{d.note}</span>}
+                    {d?.items && (
+                      <ul className="mt-1 list-disc pl-5 t-small text-stone">
+                        {d.items.map((x) => (
+                          <li key={x}>{x}</li>
+                        ))}
+                      </ul>
+                    )}
                     {d?.links && (
                       <span className="block t-small">
                         {d.links.map((l, j) => (
