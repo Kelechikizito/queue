@@ -5,8 +5,9 @@
 //   3. for each service: lists it in QueueDirectory on Hedera (mints its ERC-721T token), then registers
 //      <service>.<label>.queue.eth with its records, including the ENSIP-25 link to that token
 //
-// Every step checks the chain first and skips what is already done, so a crash or rerun is safe. An update can
-// add services; it never renames the operator or removes a service.
+// Every step checks the chain first and skips what is already done, so a crash or rerun is safe. A step that fails
+// is retried on later polls (retry.ts), waiting longer each time, so a passing error can't leave an agent half named.
+// An update can add services; it never renames the operator or removes a service.
 //
 // For every Slashed on the BondManager (a spot check caught the account lying, checkpoint 17) it prunes: each of
 // the account's services is delisted from QueueDirectory and its <service>.<label>.queue.eth name removed. A
@@ -43,6 +44,7 @@ import { resolveHederaAddress } from '../ens/hederaAddress.ts';
 import { BOND_MANAGER, DIRECTORY, FACTORY, FACTORY_DEPLOY_BLOCK, IDENTITY_REGISTRY, LOG_CHUNK, PARENT, REGISTRAR } from './config.ts';
 import { operatorRecords, serviceRecords } from './records.ts';
 import { parseAgentUri } from './registration.ts';
+import { due, keyOf, parseFailed, recordFailure, succeeded, type Failed } from './retry.ts';
 
 const operatorCreated = parseAbiItem(
   'event OperatorCreated(address indexed operator, address indexed account, uint256 indexed agentId, bytes pk, uint256 bond, string agentURI)',
@@ -228,13 +230,17 @@ export async function prune(h: Chain, s: Chain, account: Address, tx: Hash, log 
 /** A label's id in an ENSv2 registry: its labelhash. */
 const labelId = (label: string): bigint => BigInt(keccak256(toBytes(label)));
 
-function loadCursor(): bigint {
-  if (!existsSync(STATE)) return FACTORY_DEPLOY_BLOCK;
-  return BigInt(JSON.parse(readFileSync(STATE, 'utf8')).nextBlock);
+/** The state file: where to read from next, and the events waiting to be tried again (retry.ts). */
+type State = { nextBlock: bigint; failed: Failed[] };
+
+function loadState(): State {
+  if (!existsSync(STATE)) return { nextBlock: FACTORY_DEPLOY_BLOCK, failed: [] };
+  const raw = JSON.parse(readFileSync(STATE, 'utf8'));
+  return { nextBlock: BigInt(raw.nextBlock), failed: parseFailed(raw.failed) };
 }
 
-function saveCursor(nextBlock: bigint): void {
-  writeFileSync(STATE, JSON.stringify({ nextBlock: nextBlock.toString() }, null, 2) + '\n');
+function saveState(st: State): void {
+  writeFileSync(STATE, JSON.stringify({ nextBlock: st.nextBlock.toString(), failed: st.failed }, null, 2) + '\n');
 }
 
 /** An ERC-8004 update, if it comes from an account the factory made: only those hold a bond. Else null. */
@@ -246,46 +252,93 @@ async function fromUpdate(h: Chain, agentId: bigint, agentURI: string, tx: Hash)
   return { event: 'URIUpdated', account, agentId, pk, agentURI, tx };
 }
 
-/** Reads both events from the cursor to the head, in chunks Hashio accepts, and names each operator in order. */
-async function catchUp(h: Chain, s: Chain): Promise<void> {
-  const head = await h.client.getBlockNumber();
-  for (let from = loadCursor(); from <= head; from += LOG_CHUNK) {
-    const to = from + LOG_CHUNK - 1n > head ? head : from + LOG_CHUNK - 1n;
-    const [created, updated, caught] = await Promise.all([
-      h.client.getLogs({ address: FACTORY, event: operatorCreated, fromBlock: from, toBlock: to }),
-      h.client.getLogs({ address: IDENTITY_REGISTRY, event: uriUpdated, fromBlock: from, toBlock: to }),
-      h.client.getLogs({ address: BOND_MANAGER, event: slashed, fromBlock: from, toBlock: to }),
-    ]);
-    const logs = [...created, ...updated, ...caught].sort((a, b) =>
-      a.blockNumber === b.blockNumber ? a.logIndex! - b.logIndex! : a.blockNumber! < b.blockNumber! ? -1 : 1,
-    );
-    for (const l of logs) {
-      try {
-        if (l.eventName === 'Slashed') {
-          await prune(h, s, (l.args as { account: Address }).account, l.transactionHash!);
-          continue;
-        }
-        let e: Created | null;
-        if (l.eventName === 'OperatorCreated') {
-          const a = l.args as { account: Address; agentId: bigint; pk: Hex; agentURI: string };
-          e = { event: 'OperatorCreated', ...a, tx: l.transactionHash! };
-        } else {
-          const a = l.args as { agentId: bigint; newURI: string };
-          e = await fromUpdate(h, a.agentId, a.newURI, l.transactionHash!);
-        }
-        if (e) await handle(h, s, e);
-      } catch (err) {
-        // A bad registration file must not stop everyone else from being named.
-        console.error(`  skipped ${l.transactionHash}: ${(err as Error).message.split('\n')[0]}`);
-      }
+type NamerLog = Awaited<ReturnType<typeof readLogs>>[number];
+
+/** The three events the Namer acts on, in blocks from..to, in chain order. */
+async function readLogs(h: Chain, from: bigint, to: bigint) {
+  const [created, updated, caught] = await Promise.all([
+    h.client.getLogs({ address: FACTORY, event: operatorCreated, fromBlock: from, toBlock: to }),
+    h.client.getLogs({ address: IDENTITY_REGISTRY, event: uriUpdated, fromBlock: from, toBlock: to }),
+    h.client.getLogs({ address: BOND_MANAGER, event: slashed, fromBlock: from, toBlock: to }),
+  ]);
+  return [...created, ...updated, ...caught].sort((a, b) =>
+    a.blockNumber === b.blockNumber ? a.logIndex! - b.logIndex! : a.blockNumber! < b.blockNumber! ? -1 : 1,
+  );
+}
+
+/** Acts on one event: prunes a slashed account, or names an operator and its services. */
+async function processLog(h: Chain, s: Chain, l: NamerLog): Promise<void> {
+  if (l.eventName === 'Slashed') {
+    await prune(h, s, (l.args as { account: Address }).account, l.transactionHash!);
+    return;
+  }
+  let e: Created | null;
+  if (l.eventName === 'OperatorCreated') {
+    const a = l.args as { account: Address; agentId: bigint; pk: Hex; agentURI: string };
+    e = { event: 'OperatorCreated', ...a, tx: l.transactionHash! };
+  } else {
+    const a = l.args as { agentId: bigint; newURI: string };
+    e = await fromUpdate(h, a.agentId, a.newURI, l.transactionHash!);
+  }
+  if (e) await handle(h, s, e);
+}
+
+const reason = (err: unknown) => (err as Error).message.split('\n')[0];
+const ref = (l: { transactionHash: Hash | null; blockNumber: bigint | null; logIndex: number | null }) => ({
+  tx: l.transactionHash!,
+  block: l.blockNumber!,
+  logIndex: l.logIndex!,
+});
+
+/** Runs one event; on failure, queues it to be tried again later (or drops it after the last try). */
+async function attempt(h: Chain, s: Chain, st: State, l: NamerLog, now = Date.now()): Promise<void> {
+  try {
+    await processLog(h, s, l);
+    st.failed = succeeded(st.failed, ref(l));
+  } catch (err) {
+    // A failure must not stop everyone else from being named: queue it and carry on.
+    const r = recordFailure(st.failed, ref(l), reason(err), now);
+    st.failed = r.queue;
+    if (r.gaveUp) console.error(`  gave up on ${l.transactionHash} after ${r.entry.attempts} tries: ${r.entry.error}`);
+    else console.error(`  failed ${l.transactionHash} (try ${r.entry.attempts}), will retry in ${Math.round((r.entry.nextAt - now) / 1000)} s: ${r.entry.error}`);
+  }
+}
+
+/** Tries again each queued event that is due: its log is read back from its block. */
+async function retryDue(h: Chain, s: Chain, st: State): Promise<void> {
+  for (const f of due(st.failed, Date.now())) {
+    const block = BigInt(f.block);
+    const l = (await readLogs(h, block, block)).find((x) => x.transactionHash?.toLowerCase() === f.tx.toLowerCase() && x.logIndex === f.logIndex);
+    if (!l) {
+      console.error(`  retry: ${f.tx} is no longer in block ${f.block}, dropped`);
+      st.failed = succeeded(st.failed, f);
+      continue;
     }
-    saveCursor(to + 1n);
+    console.log(`retrying ${f.tx} (try ${f.attempts + 1})`);
+    await attempt(h, s, st, l);
+    if (!st.failed.some((x) => keyOf(x) === keyOf(f))) console.log(`  retry of ${f.tx} went through`);
+    saveState(st);
+  }
+}
+
+/** Retries what is due, then reads the events from the cursor to the head, in chunks Hashio accepts, in order. */
+async function catchUp(h: Chain, s: Chain): Promise<void> {
+  const st = loadState();
+  await retryDue(h, s, st);
+  const head = await h.client.getBlockNumber();
+  for (let from = st.nextBlock; from <= head; from += LOG_CHUNK) {
+    const to = from + LOG_CHUNK - 1n > head ? head : from + LOG_CHUNK - 1n;
+    for (const l of await readLogs(h, from, to)) await attempt(h, s, st, l);
+    st.nextBlock = to + 1n;
+    saveState(st);
   }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { hedera, sepolia: sep } = chains();
-  console.log(`Namer ${hedera.wallet.account!.address}: watching AgentFactory ${FACTORY}, ERC-8004 and slashes from block ${loadCursor()}`);
+  const start = loadState();
+  console.log(`Namer ${hedera.wallet.account!.address}: watching AgentFactory ${FACTORY}, ERC-8004 and slashes from block ${start.nextBlock}`);
+  if (start.failed.length) console.log(`  ${start.failed.length} failed event(s) waiting to be retried`);
   await catchUp(hedera, sep);
   if (!process.argv.includes('--once')) {
     for (;;) {
