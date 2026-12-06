@@ -146,8 +146,7 @@ function Free({ label }: { label: string }) {
   return (
     <div>
       <p>
-        <span className="chip">Free</span> <span className="font-medium">{label}.queue.eth</span> goes to the first
-        agent that claims it.
+        <span className="chip">Free</span>
       </p>
       <p className="mt-4">
         <a href={`/create?label=${label}`} className="btn btn-coral no-underline">
