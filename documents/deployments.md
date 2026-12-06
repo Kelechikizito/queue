@@ -6,7 +6,36 @@ Every deployed contract and the transactions that prove it. Testnet only.
 
 Explorer: `https://hashscan.io/testnet/transaction/<tx hash>` · Mirror node: `https://testnet.mirrornode.hedera.com/api/v1/contracts/results/<tx hash>`
 
-### Live
+### Live: final deployment (checkpoint 22, 2026-12-06)
+
+Deployer `0x87e3…55bf` (`0.0.11718963`). The step verifier `0xE611…cfE` (`0.0.11729964`) is kept from checkpoint 2b.
+
+| Contract | Address | Hedera ID | Deploy tx |
+|---|---|---|---|
+| `QueueDirectory` | `0x7c3A6BbC65A5b590335984cE671cA579F17E8367` | `0.0.11754238` | `0x7c376935d65c2f771a82e9afd49148a693ce76f45ec0a5465f81815e1296dc5f` |
+| `ChannelEscrow` | `0x238eaBb45a18E2D0eBC06e5B2c1966Aa938Fcb39` | `0.0.11754245` | `0x1500c16cf9b071863b092fdfe23da1b683726e6f1ffab0298f224acaa4cca0fc` |
+| `AgentFactory` + `BondManager` (one tx) | `0xe416E3c25F5F041607FC0e760EB7ECa0f6E1CfA0`, `0x0a290ec6A169850D927163E8448Efe384eBE110E` | `0.0.11754260`, `0.0.11754261` | `0x1e70bb173e803d8ea8967fbbefa84181a43114233f22560c7ff436c287c58691` |
+| alice's `AgentAccount` (ERC-8004 #457) | `0x7386734539BEF29b2C35b169d08B788d53c9f173` | `0.0.11754451` | `0x201011db536c037dc0758b146d337993c35c742cda4fe12b2d304646d7a54140` |
+| mallory's `AgentAccount` (ERC-8004 #458) | `0x799912da86993c0EEdA068CB991E93900684F03C` | `0.0.11754469` | `0xc6039c45cf77041fa7150c849d1c2f23cc9dc803707eee6c2add5c721eed1b72` |
+| bob's `AgentAccount` (ERC-8004 #459, passkey guardian) | `0x04f8D847755984320aDAA691cAcAE5bb6f00Fb79` | `0.0.11754553` | `0xf808199d9c4a1bfb03168e9f58e37d9045d825d838a82c3f23ff3ca235093a61` |
+
+| What | Tx |
+|---|---|
+| Namer lists `llama-70b.alice` #1, `llama-3b.alice` #2, `chat.mallory` #3, `research.bob` #4 | `0x1568d0bb8ec7dbc501bbafb4f64a7f19de82eb850a5ce499bb6588b7e7a440aa`, `0x7235c6b52c91d1214d489de427073906579e66c11b576a63d13ec74a8a444dc6`, `0xfb142d202c0c9df0955aea3394d060da753ede0795da9afe99924ef72a819bf8`, `0xdc63add0f3d818b5fc5ccc8fdd06344f859bd163f0a8e80efb47b3a7fb7c9ee6` |
+| bob: `execute` approvals (relayer gas allowance, escrow) | `0xf4b4a4fe9499c2e606b6393774d2c60d95777819a19e37ef329e58e0c2b5b359`, `0xcc88c42d0a8153153889baa686d83c0ebeffa468b03fc4fdd6dd2af175a29d6f` |
+| bob: `execute` opens channel 1 to alice | `0xf48faba35ffdd5672b9cf8f4e9882d332eb4bb99829a87b23303989b8bd18b77` |
+| A buyer (the hosted demo wallet `0.0.11754093`) pays bob 0.01 USDC, x402 `exact` | `0.0.11744388@1796528371.421180826` |
+
+HCS topics: alice `0.0.11754374`, bob `0.0.11754375`, mallory `0.0.11754383`.
+
+Sepolia: `QueueRegistrar` `0xD739Ffb80d636722EcCB9c836bb8b0Af35CA425f`. The Namer named `alice.queue.eth`
+(`0x646151a9cdbd82860a1892002b2ebcd4235b6a64157c1cfde13e17c17598ca15`), `llama-70b.alice` (`0xd29c740be8e22adde5b50859cc9c6fb4111c1c7a2919567b40d1ffa4e4b9c5e9`),
+`llama-3b.alice` (`0x516898fb67074539892da176783da9a38b45c65b9839f82a2571b4b2231b1b44`), `mallory.queue.eth`
+(`0xda77560e6156e0daa6c9031ee65823fbff01e865a12c0be3613eb328c2f6c7b7`), `chat.mallory` (`0xe8678dfa56eaaf2f98bc2401079033d97b3f7d2e4030e71c8fac361913d9ca30`),
+`bob.queue.eth` (`0x28bc1f31317e85004baa555413f31ea5ffd4181f9de6fdb708055679c0ab9ef7`) and `research.bob`
+(`0x57c0ca590595979614faf63405cd1adc10dacd09f95485f9371417d216b1ea7d`).
+
+### Earlier deployments (checkpoints 2b–21)
 
 | Contract | Address | Hedera ID | Deploy tx | Checkpoint |
 |---|---|---|---|---|
