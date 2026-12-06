@@ -48,12 +48,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
               <Link href="/create" className="rounded-pill px-4 py-2 no-underline hover:bg-cream">
                 Create an agent
               </Link>
-              <Link href="/guardian" className="rounded-pill px-4 py-2 no-underline hover:bg-cream">
-                Guardian
-              </Link>
             </div>
             <Link href="/demo" className="btn ml-auto no-underline max-sm:hidden">
-              Ask bob a question
+              Watch agents hire each other
             </Link>
           </nav>
         </header>

@@ -17,7 +17,7 @@ import { planSteps } from './stepPlan';
 
 export const PER_VISITOR_PER_HOUR = 2;
 export const PER_DAY = 6;
-/** Keep 5 HBAR for the guardian page: each approval or freeze costs about 3. */
+/** Keep 5 HBAR in the relay wallet, for its own fees. */
 const FLOOR_WEI = 5n * 10n ** 18n;
 
 const visits = new Map<string, number[]>();
@@ -40,7 +40,7 @@ export function admit(visitor: string, now = Date.now()): string | null {
   return null;
 }
 
-/** Whether the relay still has HBAR to spare above the guardian page's floor. */
+/** Whether the relay still has HBAR to spare above its floor. */
 export async function relayHasRoom(relay: Address): Promise<boolean> {
   return (await hederaClient().getBalance({ address: relay })) > FLOOR_WEI;
 }
