@@ -79,8 +79,10 @@ CHEAT_MODEL   ?= llama3.2:1b
 # The service `make buy-exact` asks (checkpoint 22: SERVICE_NAME=chat.mallory.queue.eth for the spot-check demo).
 SERVICE_NAME  ?= research.bob.queue.eth
 
-# bob's fixed public address (checkpoint 18): make tunnel forwards it to the swarm on :4022.
+# bob's fixed public address (checkpoint 18): make tunnel forwards it to the swarm on :SWARM_PORT. bob's registration
+# names only the public URL, so the swarm is told its local port.
 NGROK_DOMAIN  ?= cross-unknown-saffron.ngrok-free.dev
+SWARM_PORT    ?= 4022
 
 # A swarm and the service it buys from (checkpoint 14).
 MEMBER        ?= llama-3b.alice.queue.eth
@@ -275,8 +277,8 @@ close-channel: check-CHANNEL ## Settle CHANNEL with the newest voucher SERVICE h
 ##@ The swarm (agents/src/swarm)
 
 .PHONY: swarm
-swarm: ## Run bob's research swarm on :4022, buying from MEMBER (alice's provider must be running)
-	cd ../agents && node src/swarm/main.ts bob research $(MEMBER)
+swarm: ## Run bob's research swarm on :SWARM_PORT, buying from MEMBER (alice's provider must be running)
+	cd ../agents && PORT=$(SWARM_PORT) node src/swarm/main.ts bob research $(MEMBER)
 
 .PHONY: margin
 margin: ## Print the research swarm's sales, costs and margin
@@ -339,12 +341,12 @@ facilitator: ## Run the x402 facilitator on 127.0.0.1:4020 (settles `exact` paym
 	cd ../agents && node src/facilitator/main.ts
 
 .PHONY: tunnel
-tunnel: check-NGROK_DOMAIN ## Give bob's swarm (:4022) its fixed public URL, https://NGROK_DOMAIN (needs ngrok)
-	ngrok http 4022 --url=$(NGROK_DOMAIN)
+tunnel: check-NGROK_DOMAIN ## Give bob's swarm (:SWARM_PORT) its fixed public URL, https://NGROK_DOMAIN (needs ngrok)
+	ngrok http $(SWARM_PORT) --url=$(NGROK_DOMAIN)
 
 .PHONY: tunnel-quick
 tunnel-quick: ## A throwaway public URL for bob's swarm (Cloudflare quick tunnel; changes on every start)
-	cloudflared tunnel --url http://localhost:4022
+	cloudflared tunnel --url http://localhost:$(SWARM_PORT)
 
 .PHONY: set-endpoint
 set-endpoint: check-URL ## Point research.bob.queue.eth's x402 endpoint at URL (bob's record key, on Sepolia)

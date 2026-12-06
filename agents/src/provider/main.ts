@@ -107,7 +107,8 @@ export function serve(
   };
   const channels = new Channels(service, escrowReader(publicClient), Ledger.at(new URL(`../../.keys/provider-${label}.json`, import.meta.url)));
   const server = createProvider({ service, channels, keys, infer, publish, exact });
-  const port = Number(new URL(url).port || 80);
+  // The local port. A public URL behind a tunnel (bob's ngrok domain) has none of its own: PORT gives it.
+  const port = Number(process.env.PORT || new URL(url).port || 80);
   server.listen(port, () => {
     console.log(`${name} (QueueDirectory #${tokenId}) on ${url}`);
     console.log(`  model ${svc.model} ${hash.slice(0, 18)}…, ${svc.price}, payee ${payee}`);
