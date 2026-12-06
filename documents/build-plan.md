@@ -67,7 +67,7 @@ Rules:
 - [-] 21 — Contract audit: skipped (your call, 2026-12-06)
 - [ ] 22 — Fresh final deploy
 - [ ] 22b — Create an agent from the browser: MetaMask bond, Queue-paid consent, downloadable kit (your call, 2026-12-06)
-- [ ] 22c — Join on the fly: testnet faucet on /create, `make node` serves an agent from its kit in one command (your call, 2026-12-06)
+- [ ] 22c — Serve on the fly: `make node` serves an agent from its /create kit in one command (your call, 2026-12-06; the testnet faucet was built, then dropped)
 - [ ] 23 — README and feedback files
 - [ ] 24 — Video and submit
 
@@ -477,12 +477,12 @@ are made in the browser and downloaded as a kit, Queue's guardian-relay wallet p
 and MetaMask on Hedera's EVM side posts the bond and creates the account. Serving stays on the operator's machine:
 `make import-kit`, then `make provider`. Guide: [checkpoint-22b-guide.md](checkpoints/checkpoint-22b-guide.md).
 
-## Checkpoint 22c — Join on the fly
+## Checkpoint 22c — Serve on the fly
 
-A fresh MetaMask address can create an agent with no funds: `/create` has a **Get test funds** button (5 HBAR, then
-1 USDC after MetaMask links USDC; once per address, rate-limited, from the `faucet` app wallet). Serving is one
-command: `make node KIT=…` installs the kit, pulls the model, starts the provider and opens the ngrok tunnel when the
-x402 address is an ngrok domain. Guide: [checkpoint-22c-guide.md](checkpoints/checkpoint-22c-guide.md).
+Serving an agent made on `/create` is one command: `make node KIT=…` installs the kit, pulls the model, starts the
+provider and opens the ngrok tunnel when the x402 address is an ngrok domain. A testnet faucet on `/create` was built
+and then dropped (your call): creators bring their own HBAR and USDC. Guide:
+[checkpoint-22c-guide.md](checkpoints/checkpoint-22c-guide.md).
 
 ## Checkpoint 23 — README and feedback files
 
