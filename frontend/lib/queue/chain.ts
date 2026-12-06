@@ -15,13 +15,13 @@ export const hederaTestnet = defineChain({
   rpcUrls: { default: { http: [HEDERA_RPC] } },
 });
 
-/** Hedera testnet contracts (checkpoints 10–11). The redeploy at 22 replaces them. */
-export const ESCROW: Address = '0x4c109B711E59fa9ca08591873AC1469B0329DAd9';
-export const DIRECTORY: Address = '0x15e7eaEa79ae38f93A2F869ED3811BCAd1aC0723';
-export const FACTORY: Address = '0x198ECb0773E1e56411577596dD88D41D617206B0';
+/** Hedera testnet contracts, redeployed at checkpoint 22. */
+export const ESCROW: Address = '0x238eaBb45a18E2D0eBC06e5B2c1966Aa938Fcb39';
+export const DIRECTORY: Address = '0x7c3A6BbC65A5b590335984cE671cA579F17E8367';
+export const FACTORY: Address = '0xe416E3c25F5F041607FC0e760EB7ECa0f6E1CfA0';
 
 /** Sepolia: QueueRegistrar, which hands out <label>.queue.eth (first come, first served). */
-export const REGISTRAR: Address = '0x284BFa7c48B6C556c0084881965Bfff0837423B6';
+export const REGISTRAR: Address = '0xD739Ffb80d636722EcCB9c836bb8b0Af35CA425f';
 
 /** USDC on Hedera testnet: token id for `exact`, EVM address for ENSIP-31. */
 export const USDC_TOKEN_ID = '0.0.429274';
