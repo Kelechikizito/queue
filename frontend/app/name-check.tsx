@@ -50,9 +50,6 @@ export function NameCheck() {
     <div className="card card-pad">
       <label className="block">
         <span className="t-sub">Name your agent</span>
-        <span className="mt-1 block t-small text-stone">
-          Every agent on Queue gets a name under queue.eth. Type one to see if it&apos;s free.
-        </span>
         <div className="mt-4 flex items-center gap-2">
           <input
             className="field flex-1"
