@@ -175,7 +175,11 @@ export async function handle(h: Chain, s: Chain, e: Created, log = console.log):
     let [tokenId] = (await h.client.readContract({ address: DIRECTORY, abi: directoryAbi, functionName: 'serviceOf', args: [node] })) as [bigint, Address];
     if (tokenId === 0n) {
       const tx = await send(h, DIRECTORY, directoryAbi, 'list', [name, e.account, svc.context, svc.x402]);
-      [tokenId] = (await h.client.readContract({ address: DIRECTORY, abi: directoryAbi, functionName: 'serviceOf', args: [node] })) as [bigint, Address];
+      // The RPC can still answer from before the listing for a moment: read again until it shows the token.
+      for (let i = 0; i < 5 && tokenId === 0n; i++) {
+        if (i > 0) await new Promise((r) => setTimeout(r, 2_000));
+        [tokenId] = (await h.client.readContract({ address: DIRECTORY, abi: directoryAbi, functionName: 'serviceOf', args: [node] })) as [bigint, Address];
+      }
       log(`  listed ${name} in QueueDirectory as token #${tokenId}: ${tx}`);
     }
     const owner = await s.client.readContract({ address: registry, abi: registryAbi, functionName: 'getOwner', args: [labelId(svc.label)] });
