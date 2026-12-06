@@ -270,6 +270,10 @@ spot-check: ## Re-run the newest kept answer (or ANSWER=<file>) and report; SLAS
 import-kit: check-KIT ## Install an agent kit from the website's /create page (keys + registration), then make provider
 	cd ../agents && node src/operator/importKit.ts $(KIT)
 
+.PHONY: node
+node: check-KIT ## Serve an agent from its /create kit in one go: install it, pull its model, provider + ngrok tunnel
+	cd ../agents && node src/operator/node.ts $(KIT) $(if $(filter command line,$(origin SERVICE)),$(SERVICE),)
+
 .PHONY: provider-cheat
 provider-cheat: ## Run SERVICE's provider DISHONESTLY: answers with CHEAT_MODEL, signs for the advertised one (demo)
 	cd ../agents && CHEAT_MODEL=$(CHEAT_MODEL) node src/provider/main.ts $(AGENT) $(SERVICE)
