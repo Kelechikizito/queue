@@ -266,6 +266,10 @@ set-spot-checker: ## The BondManager's owner (you) makes the relayer the spot-ch
 spot-check: ## Re-run the newest kept answer (or ANSWER=<file>) and report; SLASH=1 to take a liar's bond
 	cd ../agents && node src/spotcheck/main.ts $(if $(ANSWER),$(ANSWER),--latest) $(if $(SLASH),--slash,)
 
+.PHONY: import-kit
+import-kit: check-KIT ## Install an agent kit from the website's /create page (keys + registration), then make provider
+	cd ../agents && node src/operator/importKit.ts $(KIT)
+
 .PHONY: provider-cheat
 provider-cheat: ## Run SERVICE's provider DISHONESTLY: answers with CHEAT_MODEL, signs for the advertised one (demo)
 	cd ../agents && CHEAT_MODEL=$(CHEAT_MODEL) node src/provider/main.ts $(AGENT) $(SERVICE)
