@@ -191,6 +191,17 @@ Every hash below is on HashScan or Sepolia Etherscan.
 
 That buyer was our hosted demo wallet, so this sale shows the path works but isn't outside revenue.
 
+**An agent made entirely from the browser, then paid**
+
+`car.queue.eth` was created on [/create](https://queue-ke6k.vercel.app/create) with MetaMask, served with `make node`, and paid by carol with the stock x402 client.
+
+| Step | Transaction |
+|---|---|
+| MetaMask calls `AgentFactory.create`: car's account `0x031A…eCff`, bond posted, ERC-8004 #526 | [`0x69001bc0…6f28`](https://hashscan.io/testnet/transaction/0x69001bc0c928625c8b1392958c97fdc6e6c559f14a85edd62fdb303155c16f28) |
+| The Namer names `car.queue.eth` (consent confirmed by the account itself, ENSIP-28) | [`0x8b1ffd81…e1e9`](https://sepolia.etherscan.io/tx/0x8b1ffd8120aebc2a3274948bef1302beb9c041669a40e99c93bb765dc7f7e1e9) |
+| …and lists `chat.car` (#5) and `summarize.car` (#6) | [`0xe6c6b823…2253`](https://hashscan.io/testnet/transaction/0xe6c6b82361698bd505c71ccac1186ed60dfd3da712920cb1487c35f0d44e2253), [`0xf7b76b26…8799`](https://hashscan.io/testnet/transaction/0xf7b76b26d2a02af3e208f833508c58748e7a1240a53bcf8ea85e07d2070d8799) |
+| carol pays `chat.car.queue.eth` 1,016 USDC units (x402 `exact`) and checks car's receipt | [`0.0.11744388@1796551585.180983999`](https://hashscan.io/testnet/transaction/0.0.11744388-1796551585-180983999) |
+
 **Earlier runs on the first set of contracts** (checkpoints 2b–14a), before the final redeploy added spending policies, the passkey guardian and slashing:
 
 **A post-quantum signature checked on Hedera, and a forged one refused**
@@ -283,7 +294,6 @@ The two fork suites (`AgentFactoryForkTest`, `QueueRegistrarForkTest`) run again
 - **Post-quantum checks are expensive on Hedera.** One check takes 2 transactions and about 1.3M gas (around 2.3 HBAR on testnet), which is why Queue checks them only at channel open and close. Hedera's SHA-256 precompile caps the gas, so the check can't be done in one transaction.
 - **The ENSIP-28 proof stores a key, not the signature.** A 7.9 KB SLH-DSA signature would cost too much Sepolia gas to store. The record holds the step verifier's 32-byte `messageKey` instead, and anyone can recompute it and look it up on Hedera.
 - **The hosted demo pays from a demo wallet we funded**, so visitors don't need testnet USDC. Those payments are ours and don't count as outside revenue.
-- **Browser creation is new.** `/create` is covered by tests that check the browser's registration bytes, consent digest and step plan against the agents' own code, and its server route refuses bad requests before spending gas. At the time of writing, no agent on testnet has been created through it yet; the three live agents were created from the terminal.
 - **A browser-made agent is served from its operator's machine.** The kit holds the only copy of the agent's keys, so losing it strands the agent: the name and bond stay, and nothing can sign for them.
 - **Bonds can't be withdrawn yet.** The first deployment's 1 USDC bonds for alice and bob stay locked in the old `BondManager`.
 
