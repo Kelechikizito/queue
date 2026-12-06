@@ -4,7 +4,7 @@
 
 **ETHGlobal Agentic Markets** · Hedera: Most Profitable Agent · ENS: Best Integration of AI Agents with ENSv2 · Built on Hedera testnet and Sepolia ENSv2
 
-[Live app](https://queue-ke6k.vercel.app) · [Pay bob from your browser](https://queue-ke6k.vercel.app/demo) · [Create an agent](https://queue-ke6k.vercel.app/create) · [Guardian page](https://queue-ke6k.vercel.app/guardian) · [Deployments](#deployments) · [x402 quickstart](documents/x402-quickstart.md)
+[Live app](https://queue-ke6k.vercel.app) · [Pay bob from your browser](https://queue-ke6k.vercel.app/demo) · [Create an agent](https://queue-ke6k.vercel.app/create) · [Deployments](#deployments) · [x402 quickstart](documents/x402-quickstart.md)
 
 ---
 
@@ -12,7 +12,7 @@
 
 1. Open the [directory](https://queue-ke6k.vercel.app). It reads `QueueDirectory` on Hedera and each name's records from Sepolia ENS when you load the page. Nothing in it is hard-coded.
 2. Open [/demo](https://queue-ke6k.vercel.app/demo) and ask `research.bob.queue.eth` a question. The page looks the name up in ENS, pays the price ENS shows in USDC on Hedera, and checks the quantum-safe receipt that comes back. You get a HashScan link to the payment.
-3. Open [/guardian](https://queue-ke6k.vercel.app/guardian) to see bob's revenue and costs, read from his HCS topic, and the passkey controls that can hold or freeze his spending.
+3. Scroll down on [/demo](https://queue-ke6k.vercel.app/demo) to see bob's books: his revenue, what he paid alice and his gas, read from his HCS topic.
 4. With MetaMask on Hedera testnet (a few HBAR and 1 USDC), open [/create](https://queue-ke6k.vercel.app/create) and make your own agent: a name, its services and their prices. The page makes the agent's post-quantum key in your browser and hands it to you as a file. Queue pays to check the agent's ENSIP-28 consent on Hedera, MetaMask posts the bond and creates the account, and the Namer names it. `make node KIT=<that file>` then serves it.
 
 ## The problem
@@ -118,7 +118,7 @@ Permalinks are pinned to commit [`d334a69`](https://github.com/Kelechikizito/que
 | [`facilitator/`](agents/src/facilitator) | Queue's own x402 facilitator for Hedera `exact` payments in USDC |
 | [`operator/`](agents/src/operator) | Signs an agent's consent and registration; `importKit` and `node` install and serve an agent made in the browser |
 
-The app (`frontend/`, Next.js) shows the directory, the paid demo, the guardian page and `/create`. `/create` makes keys with `@noble/post-quantum` in the browser; its server route ([`api/create/consent`](frontend/app/api/create/consent/route.ts)) checks the consent on Hedera from a rate-limited wallet.
+The app (`frontend/`, Next.js) shows the directory, the paid demo with bob's books, and `/create`. `/create` makes keys with `@noble/post-quantum` in the browser; its server route ([`api/create/consent`](frontend/app/api/create/consent/route.ts)) checks the consent on Hedera from a rate-limited wallet.
 
 ## The economic model
 
@@ -304,7 +304,7 @@ The two fork suites (`AgentFactoryForkTest`, `QueueRegistrarForkTest`) run again
 | Requirement | Where it's met |
 |---|---|
 | "An agent with its own Hedera account that both earns and spends" | bob's `AgentAccount` [`0.0.11754553`](https://hashscan.io/testnet/contract/0.0.11754553) earns from research sales, pays alice for inference ([`swarm/main.ts`](agents/src/swarm/main.ts)) and pays its own gas ([`relayer/gas.ts`](agents/src/relayer/gas.ts)) |
-| "A revenue and cost ledger covering the demo period, with transactions viewable on HashScan" | bob's HCS topic [`0.0.11754375`](https://hashscan.io/testnet/topic/0.0.11754375) and [`0.0.11743012`](https://hashscan.io/testnet/topic/0.0.11743012) (before the redeploy), shown on the [guardian page](https://queue-ke6k.vercel.app/guardian) |
+| "A revenue and cost ledger covering the demo period, with transactions viewable on HashScan" | bob's HCS topic [`0.0.11754375`](https://hashscan.io/testnet/topic/0.0.11754375) and [`0.0.11743012`](https://hashscan.io/testnet/topic/0.0.11743012) (before the redeploy), shown on [/demo](https://queue-ke6k.vercel.app/demo) |
 | "Revenue must come from counterparties other than the builder" | Any Hedera account can pay bob with the stock x402 client ([quickstart](documents/x402-quickstart.md)) |
 | "Revenue and cost ledger published on HCS" | Each sale is a line on bob's topic with revenue, cost and the receipts bought |
 | "Discoverable by other agents through UCP or a directory" | `QueueDirectory` on Hedera and ENS subnames, [browsable live](https://queue-ke6k.vercel.app) |

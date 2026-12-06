@@ -8,7 +8,7 @@ working live demo. Target 4:30. Read the **Say** lines; do the **Show** lines.
 - Running, each in its own terminal (from `contract/`): `make namer`, `make facilitator`,
   `make provider AGENT=alice SERVICE=llama-3b`, `make swarm`, `make tunnel` (bob's public address).
 - Open tabs: the [directory](https://queue-ke6k.vercel.app), [/demo](https://queue-ke6k.vercel.app/demo),
-  [/guardian](https://queue-ke6k.vercel.app/guardian), [/create](https://queue-ke6k.vercel.app/create), HashScan.
+  [/create](https://queue-ke6k.vercel.app/create), HashScan.
 - Ask one question on /demo first, off camera, to confirm it answers (the demo wallet pays 0.01 USDC each).
 - For the /create part: MetaMask on **Imported Account 1** with HBAR and ≥ 1 USDC, a fresh name ready to type, and the
   form already filled in except the name. Do one full run off camera first.
@@ -57,15 +57,13 @@ carries a voucher signed with his post-quantum key, and alice signs a receipt fo
 Hedera Consensus Service. The expensive post-quantum check runs on chain only twice per channel, at open and at close,
 not on every call. bob's wallet has no ECDSA key in its payment path at all."
 
-## 2:45 – 3:25 · The books, and the human's brake
+## 2:45 – 3:25 · The books
 
-**Show:** /guardian. Revenue, cost, margin; then the passkey controls.
+**Show:** scroll down on /demo to bob's books: revenue, cost, gas, kept, and the lines.
 
 **Say:** "Every sale is a line on bob's own HCS topic: what he earned, what the work cost him, and the receipt hashes of
 what he bought, so every number traces back to a signed receipt. He keeps about 70% of each question after paying
-alice and the fees, and he pays his own gas from the same account. Nobody tops him up. And a human isn't locked out:
-with a passkey I can approve held payments, tighten his limits or freeze him. But the passkey can't move his money on
-its own."
+alice and the fees, and he pays his own gas from the same account. Nobody tops him up."
 
 ## 3:25 – 4:20 · Anyone can join
 
