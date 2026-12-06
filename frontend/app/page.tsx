@@ -1,3 +1,4 @@
+import { connection } from 'next/server';
 import { Suspense } from 'react';
 
 import { listOperators } from '@/lib/directory';
@@ -51,6 +52,9 @@ export default function Home() {
 }
 
 async function Listing() {
+  // Read the chains when someone visits, not at build time: the build machine gives a page 60 s, and reading every
+  // service from Hedera and ENS can take longer. The result is still cached for minutes (lib/directory.ts).
+  await connection();
   const result = await listOperators().then(
     (operators) => ({ operators }),
     (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }),

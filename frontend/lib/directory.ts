@@ -36,6 +36,7 @@ export type Service = {
 
 /** Token ids are minted 1, 2, 3, … and `nodeOf` keeps the node after delisting, so the first zero ends the list. */
 const MAX_TOKENS = 200;
+const BATCH = 10;
 
 export async function listServices(): Promise<Service[]> {
   'use cache';
@@ -43,54 +44,70 @@ export async function listServices(): Promise<Service[]> {
 
   const hedera = hederaClient();
   const ens = ensReaders(sepoliaClient());
-  const out: Service[] = [];
 
-  for (let id = 1; id <= MAX_TOKENS; id++) {
-    const node = await hedera.readContract({ address: DIRECTORY, abi: directoryAbi, functionName: 'nodeOf', args: [BigInt(id)] });
-    if (/^0x0+$/.test(node)) break;
-    const [nameBytes, [, account]] = await Promise.all([
-      hedera.readContract({ address: DIRECTORY, abi: directoryAbi, functionName: 'metadata', args: [BigInt(id), 'endpoint[ens]'] }),
-      hedera.readContract({ address: DIRECTORY, abi: directoryAbi, functionName: 'serviceOf', args: [node] }),
-    ]);
-    const name = hexToString(nameBytes);
-    const live = !/^0x0+$/.test(account);
-    const operator = name.slice(name.indexOf('.') + 1);
-    const text = (n: string, k: string) => ens.text(n, k).catch(() => null);
-    const [model, price, endpoint, context, hcsTopic, pqKey, pref] = live
-      ? await Promise.all([
-          text(name, 'queue.model'),
-          text(name, 'queue.price'),
-          text(name, 'agent-endpoint[x402]'),
-          text(name, 'agent-context'),
-          text(name, 'queue.hcs-topic'),
-          text(operator, 'queue.pq-pubkey'),
-          ens.data(name, 'payment-preference'),
-        ])
-      : [null, null, null, null, null, null, null];
-    let priceUnits: number | null = null;
-    let pricePer: Service['pricePer'] = null;
-    try {
-      if (price) ({ units: priceUnits, per: pricePer } = ((p) => ({ units: Number(p.units), per: p.per }))(parsePrice(price)));
-    } catch {}
-    out.push({
-      tokenId: id,
-      name,
-      node,
-      live,
-      account: live ? account : null,
-      operator,
-      model,
-      price,
-      priceUnits,
-      pricePer,
-      endpoint,
-      context,
-      hcsTopic,
-      pqKey,
-      prefersUsdc: listsUsdc(pref),
-    });
+  // Token ids are 1, 2, 3, …; read them 10 at a time until the first empty one.
+  const nodes: Hex[] = [];
+  for (let start = 1; start <= MAX_TOKENS && nodes.length === start - 1; start += BATCH) {
+    const ids = Array.from({ length: BATCH }, (_, i) => start + i);
+    const batch = await Promise.all(
+      ids.map((id) => hedera.readContract({ address: DIRECTORY, abi: directoryAbi, functionName: 'nodeOf', args: [BigInt(id)] })),
+    );
+    for (const node of batch) {
+      if (/^0x0+$/.test(node)) break;
+      nodes.push(node);
+    }
   }
-  return out;
+
+  return Promise.all(nodes.map((node, i) => readService(hedera, ens, i + 1, node)));
+}
+
+async function readService(
+  hedera: ReturnType<typeof hederaClient>,
+  ens: ReturnType<typeof ensReaders>,
+  id: number,
+  node: Hex,
+): Promise<Service> {
+  const [nameBytes, [, account]] = await Promise.all([
+    hedera.readContract({ address: DIRECTORY, abi: directoryAbi, functionName: 'metadata', args: [BigInt(id), 'endpoint[ens]'] }),
+    hedera.readContract({ address: DIRECTORY, abi: directoryAbi, functionName: 'serviceOf', args: [node] }),
+  ]);
+  const name = hexToString(nameBytes);
+  const live = !/^0x0+$/.test(account);
+  const operator = name.slice(name.indexOf('.') + 1);
+  const text = (n: string, k: string) => ens.text(n, k).catch(() => null);
+  const [model, price, endpoint, context, hcsTopic, pqKey, pref] = live
+    ? await Promise.all([
+        text(name, 'queue.model'),
+        text(name, 'queue.price'),
+        text(name, 'agent-endpoint[x402]'),
+        text(name, 'agent-context'),
+        text(name, 'queue.hcs-topic'),
+        text(operator, 'queue.pq-pubkey'),
+        ens.data(name, 'payment-preference'),
+      ])
+    : [null, null, null, null, null, null, null];
+  let priceUnits: number | null = null;
+  let pricePer: Service['pricePer'] = null;
+  try {
+    if (price) ({ units: priceUnits, per: pricePer } = ((p) => ({ units: Number(p.units), per: p.per }))(parsePrice(price)));
+  } catch {}
+  return {
+    tokenId: id,
+    name,
+    node,
+    live,
+    account: live ? account : null,
+    operator,
+    model,
+    price,
+    priceUnits,
+    pricePer,
+    endpoint,
+    context,
+    hcsTopic,
+    pqKey,
+    prefersUsdc: listsUsdc(pref),
+  };
 }
 
 export type Operator = {
