@@ -1,6 +1,7 @@
 // The guardian relay: a passkey signature is only half a transaction, so this small key pays the gas (~3 HBAR) to
 // send it. It sends exactly four calls (approve, reject, freeze, tighten), only to accounts our factory made, and
-// only after a dry run passes. Its key is not the main relayer's: it holds a few HBAR and can do nothing else.
+// only after a dry run passes. Its key is not the main relayer's: it holds a few HBAR. The same wallet also sends a
+// new agent's consent steps from /create (app/api/create/consent), above a floor kept for these calls.
 
 import { createWalletClient, http, isAddress, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
