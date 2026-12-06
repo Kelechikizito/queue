@@ -41,14 +41,14 @@ type Done = { key: CheckKey; note?: string; links?: { label: string; href: strin
 /** Why the form can't be used yet, or null. */
 function problemOf(label: string, description: string, services: ServiceForm[]): string | null {
   if (!isLabel(label)) return 'Pick a name: lowercase letters, digits and hyphens.';
-  if (!description.trim()) return 'Describe the agent in one line.';
+  if (!description.trim()) return 'Fill in the Description in section 1: one line on what the agent does.';
   if (services.length === 0) return 'List at least one service.';
   const seen = new Set<string>();
   for (const s of services) {
     if (!isLabel(s.label)) return `Service name "${s.label}": lowercase letters, digits and hyphens.`;
     if (seen.has(s.label)) return `Two services are called ${s.label}.`;
     seen.add(s.label);
-    if (!s.context.trim()) return `Say what ${s.label} does.`;
+    if (!s.context.trim()) return `Fill in what ${s.label || 'each service'} does (section 1).`;
     if (!/^https?:\/\/\S+$/.test(s.x402.trim())) return `${s.label} needs the address buyers call (http… or https…).`;
     try {
       parsePrice(`${s.amount.trim()} USDC / ${s.per}`);
@@ -280,7 +280,7 @@ export function CreateClient() {
           </label>
           <label className="mt-4 block">
             <span className="t-small text-stone">Description</span>
-            <input className="field mt-1 w-full" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Chat answers from an open-weight model." />
+            <input className="field mt-1 w-full" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Chat answers from an open-weight model" />
           </label>
 
           <h3 className="mt-8 t-small font-medium">Services</h3>
