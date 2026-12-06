@@ -20,8 +20,10 @@ import {
 } from '@/lib/create/agent';
 import { kitOf, makeKeys, signConsent, type NewKeys } from '@/lib/create/keys';
 import type { NameCheck } from '@/lib/names';
-import { FACTORY, HASHSCAN, USDC_HEDERA } from '@/lib/queue/chain';
+import { FACTORY, HASHSCAN, USDC_HEDERA, VAULT_TOPIC } from '@/lib/queue/chain';
 import { parsePrice } from '@/lib/queue/price';
+import { encodeLocked, lockKit, toBase64, unlockKit } from '@/lib/vault/format';
+import { newVaultPasskey } from '@/lib/vault/passkey';
 import * as metamask from '@/lib/wallet/metamask';
 
 type ServiceForm = { label: string; context: string; model: string; amount: string; per: '1k tokens' | 'call'; x402: string };
@@ -105,7 +107,10 @@ export function CreateClient() {
 
   const [keys, setKeys] = useState<NewKeys | null>(null);
   const [registration, setRegistration] = useState<Registration | null>(null);
-  const [saved, setSaved] = useState(false);
+  // The kit, locked to a passkey and saved on Hedera: required before Create.
+  const [vault, setVault] = useState<{ sequence: number; link: string } | null>(null);
+  const [vaultBusy, setVaultBusy] = useState(false);
+  const [vaultMsg, setVaultMsg] = useState<string | null>(null);
 
   const [running, setRunning] = useState(false);
   const [done, setDone] = useState<Done[]>([]);
@@ -167,9 +172,35 @@ export function CreateClient() {
   function discardKit() {
     setKeys(null);
     setRegistration(null);
-    setSaved(false);
+    setVault(null);
+    setVaultMsg(null);
     setDone([]);
     setFailed(null);
+  }
+
+  /** Makes a passkey, locks the kit with its secret here in the browser, and saves only the locked copy on Hedera. */
+  async function saveToVault() {
+    if (!keys || !registration) return;
+    setVaultMsg(null);
+    setVaultBusy(true);
+    try {
+      const { credentialId, secret } = await newVaultPasskey(label);
+      const locked = await lockKit(kitOf(keys, registration), label, credentialId, secret);
+      await unlockKit(locked, secret); // it must open with this passkey before we rely on it
+      const res = await fetch('/api/vault', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ record: toBase64(encodeLocked(locked)) }),
+      });
+      const j = (await res.json().catch(() => ({}))) as { sequence?: number; link?: string; error?: string };
+      if (!res.ok || j.sequence === undefined) throw new Error(j.error ?? `the vault answered ${res.status}`);
+      setVault({ sequence: j.sequence, link: j.link! });
+    } catch (e) {
+      const name = (e as { name?: string })?.name;
+      setVaultMsg(name === 'NotAllowedError' ? 'The passkey was cancelled or timed out. Try again.' : errorText(e));
+    } finally {
+      setVaultBusy(false);
+    }
   }
 
   const mark = (d: Done) => setDone((x) => [...x.filter((y) => y.key !== d.key), d]);
@@ -368,7 +399,8 @@ export function CreateClient() {
         <div className="card card-pad">
           <h2 className="t-sub">3. Its keys</h2>
           <p className="mt-2 t-small text-stone prose-width">
-            Create and save your agent&apos;s keys, so you can access them later.
+            Make your agent&apos;s keys, then lock a copy with a passkey. Queue keeps the locked copy on Hedera, and
+            only your passkey can open it, on the <a href="/keys">Keys page</a>.
           </p>
           {!keys ? (
             <button type="button" className="btn mt-4" onClick={makeKit} disabled={!!problem || !address || nameState === 'taken'}>
@@ -390,10 +422,24 @@ export function CreateClient() {
                   </>
                 )}
               </p>
-              <label className="mt-3 flex items-center gap-2">
-                <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
-                I saved the kit.
-              </label>
+              {vault ? (
+                <p className="mt-3">
+                  ✓ Locked to your passkey and saved on Hedera:{' '}
+                  <a href={vault.link}>message {vault.sequence} on topic {VAULT_TOPIC}</a>. Open it any time on the{' '}
+                  <a href={`/keys?label=${label}`}>Keys page</a>.
+                </p>
+              ) : (
+                <>
+                  <button type="button" className="btn mt-4" onClick={saveToVault} disabled={vaultBusy}>
+                    {vaultBusy ? 'Saving… follow your passkey prompt' : 'Lock with a passkey and save'}
+                  </button>
+                  <p className="mt-2 text-stone">
+                    Required. Your browser makes a passkey for {label}.queue.eth and locks the kit with it before
+                    anything leaves this page.
+                  </p>
+                </>
+              )}
+              {vaultMsg && <p className="recess mt-3">{vaultMsg}</p>}
             </div>
           )}
           {!keys && (problem || !address) && <p className="mt-3 t-small text-stone">{problem ?? 'Connect your wallet first.'}</p>}
@@ -402,7 +448,7 @@ export function CreateClient() {
         {/* 4. Create */}
         <div className="card card-pad">
           <h2 className="t-sub">4. Create it</h2>
-          <button className="btn btn-action mt-4" onClick={create} disabled={!keys || !saved || running || !!named || lowUsdc || nameState === 'taken'}>
+          <button className="btn btn-action mt-4" onClick={create} disabled={!keys || !vault || running || !!named || lowUsdc || nameState === 'taken'}>
             {running ? 'Creating… approve in MetaMask when asked' : named ? 'Created' : `Create ${label || 'your agent'}.queue.eth`}
           </button>
           <ol className="mt-8 space-y-4" aria-live="polite">

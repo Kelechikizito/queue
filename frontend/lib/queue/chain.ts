@@ -32,6 +32,9 @@ export const DEMO_SERVICE = 'research.bob.queue.eth';
 export const BOB_ACCOUNT: Address = '0x04f8D847755984320aDAA691cAcAE5bb6f00Fb79';
 export const BOB_TOPIC = '0.0.11754375';
 
+/** The key vault: agent kits locked to their creators' passkeys (checkpoint 22e). Only the guardian-relay wallet posts. */
+export const VAULT_TOPIC = '0.0.11761933';
+
 export const hederaClient = (): PublicClient =>
   createPublicClient({ chain: hederaTestnet, transport: http(HEDERA_RPC) }) as PublicClient;
 
