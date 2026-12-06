@@ -17,7 +17,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { x402Client, x402HTTPClient } from '@x402/core/client';
 import { createClientHederaSigner, PrivateKey } from '@x402/hedera';
 import { ExactHederaScheme } from '@x402/hedera/exact/client';
+import { createPublicClient, http as rpc, type PublicClient } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { hederaTestnet } from 'viem/chains';
 
 import { sepoliaClient } from '../ens/hederaAddress.ts';
 import { loadWalletKey } from '../keys.ts';
@@ -30,13 +32,20 @@ import { receiptDigest, textHash, verifyReceipt } from '../provider/receipt.ts';
 import { EXACT, NETWORK, type ExactRequirements } from '../provider/x402.ts';
 import { ensReaders, lookupService } from './lookup.ts';
 
+const linkedLine = (v: boolean | null | undefined) =>
+  v ? 'the payee is a linked account the account itself confirms ✓' : v === false ? 'NOT confirmed: the operator lists another account, or the proof fails' : 'none listed';
+const hederaReader = () => createPublicClient({ chain: hederaTestnet, transport: rpc(process.env.HEDERA_RPC_URL ?? 'https://testnet.hashio.io/api') }) as PublicClient;
+
 const [buyer, serviceName, question = 'How do payment channels make many small payments cheap?'] = process.argv.slice(2);
 if (!buyer || !serviceName) throw new Error('usage: node src/buyer/exact.ts <buyer> <service name> ["question"]');
 
 // 1. ENS.
-const info = await lookupService(serviceName, ensReaders(sepoliaClient(process.env.SEPOLIA_RPC_URL)));
+const info = await lookupService(serviceName, ensReaders(sepoliaClient(process.env.SEPOLIA_RPC_URL)), hederaReader());
 console.log(`1. ${info.name}: ${info.priceText}, pays ${info.payee}, receipts signed by ${info.operator}`);
 console.log(`   ENSIP-31 payment preference: ${info.prefersUsdc ? 'USDC on Hedera testnet ✓' : info.prefersUsdc === false ? 'does not list USDC on Hedera' : 'none set'}`);
+console.log(`   ENSIP-28 linked account: ${linkedLine(info.linkedAccount)}`);
+// A name that lists its accounts but not this payee is pointing money somewhere it doesn't vouch for: don't pay.
+if (info.linkedAccount === false) throw new Error(`${info.operator} does not confirm ${info.payee} as its account (ENSIP-28): not paying`);
 
 // 2. The 402, checked against ENS.
 const body = { messages: [{ role: 'user' as const, content: question }], max_tokens: 400 };

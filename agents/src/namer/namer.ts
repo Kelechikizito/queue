@@ -38,6 +38,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { hederaTestnet, sepolia } from 'viem/chains';
 
 import { loadNamerKey } from '../keys.ts';
+import { accountConsents, consentDigest, consentRecords } from '../ens/consent.ts';
 import { resolveHederaAddress } from '../ens/hederaAddress.ts';
 import { BOND_MANAGER, DIRECTORY, FACTORY, FACTORY_DEPLOY_BLOCK, IDENTITY_REGISTRY, LOG_CHUNK, PARENT, REGISTRAR } from './config.ts';
 import { operatorRecords, serviceRecords } from './records.ts';
@@ -144,6 +145,14 @@ export async function handle(h: Chain, s: Chain, e: Created, log = console.log):
   };
   if (op.registry === zeroAddress) {
     const records = operatorRecords(operatorName, reg, e.account, e.agentId, e.pk);
+    // ENSIP-28: list the account only if the account itself consents (its PQ-signed consent, checked in steps
+    // before it was created: make consent). Without it the operator is still named, just without the link.
+    if (await accountConsents(h.client, e.account, consentDigest(operatorName, e.account))) {
+      records.push(...consentRecords(operatorName, e.account, e.pk));
+      log('  linked account confirmed by the account itself (ENSIP-28)');
+    } else {
+      log(`  no consent from ${e.account}: named without the ENSIP-28 link (run make consent first next time)`);
+    }
     const tx = await send(s, REGISTRAR, registrarAbi, 'registerOperator', [label, ensOwner, recordKey, records]);
     log(`  named ${operatorName}: ${tx}`);
   } else {

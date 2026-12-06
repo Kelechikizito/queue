@@ -5,6 +5,7 @@ import { cacheLife } from 'next/cache';
 import { hexToString, parseAbi, type Address, type Hex } from 'viem';
 
 import { DIRECTORY, hederaClient, sepoliaClient } from './queue/chain';
+import { linkedAccount } from './queue/consent';
 import { ensReaders, listsUsdc } from './queue/ens';
 import { parsePrice } from './queue/price';
 
@@ -119,6 +120,8 @@ export type Operator = {
   account: Address | null;
   /** Every service listed under it, live or delisted. */
   services: Service[];
+  /** ENSIP-28: the name lists `account` and the account itself confirms it (null: no accounts listed). */
+  linked: boolean | null;
 };
 
 /** The directory grouped by parent: each operator, its ENS description, and the services it sells. */
@@ -128,6 +131,7 @@ export async function listOperators(): Promise<Operator[]> {
 
   const services = await listServices();
   const ens = ensReaders(sepoliaClient());
+  const hedera = hederaClient();
   const names = [...new Set(services.map((s) => s.operator))];
   return Promise.all(
     names.map(async (name) => {
@@ -135,7 +139,8 @@ export async function listOperators(): Promise<Operator[]> {
         ens.text(name, 'description').catch(() => null),
         ens.address(name).catch(() => null),
       ]);
-      return { name, description, account, services: services.filter((s) => s.operator === name) };
+      const linked = account ? await linkedAccount(ens.data, hedera, name, account).catch(() => null) : null;
+      return { name, description, account, linked, services: services.filter((s) => s.operator === name) };
     }),
   );
 }

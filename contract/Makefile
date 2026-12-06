@@ -201,6 +201,11 @@ approve-bond: check-BOND_MANAGER ## Let the BondManager take MIN_BOND USDC from 
 create-agent: check-FACTORY check-PK check-URI ## Create AGENT's AgentAccount through the factory (posts MIN_BOND)
 	cast send $(FACTORY) "create(bytes,string,uint256,(uint64,uint64,uint64),(bytes32,bytes32))" $(PK) "$(URI)" $(MIN_BOND) "$(POLICY)" "$(GUARDIAN)" $(HEDERA_SEND) --gas-limit 6000000
 
+.PHONY: consent
+consent: check-FACTORY check-PK check-URI ## ENSIP-28: sign AGENT's consent for the account it will get, checked in steps (before create-agent)
+	ACCOUNT=$$(cast call $(FACTORY) "accountOf(address,bytes,string,(uint64,uint64,uint64),(bytes32,bytes32))(address)" $(HEDERA_SENDER) $(PK) "$(URI)" "$(POLICY)" "$(GUARDIAN)" --rpc-url $(HEDERA_RPC)) && \
+		cd ../agents && node src/operator/consent.ts $(AGENT) $$ACCOUNT
+
 .PHONY: account-of
 account-of: check-FACTORY check-PK check-URI ## Print the AgentAccount address AGENT gets (or got) from create-agent
 	@cast call $(FACTORY) "accountOf(address,bytes,string,(uint64,uint64,uint64),(bytes32,bytes32))(address)" $(HEDERA_SENDER) $(PK) "$(URI)" "$(POLICY)" "$(GUARDIAN)" --rpc-url $(HEDERA_RPC)

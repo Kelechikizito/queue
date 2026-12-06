@@ -8,6 +8,7 @@
 import { decodeFunctionResult, encodeFunctionData, hexToBytes, namehash, parseAbi, type Address, type Hex, type PublicClient } from 'viem';
 import { normalize } from 'viem/ens';
 
+import { accountsKey, parseAccounts, proofKey, verifyLinked } from '../ens/consent.ts';
 import { resolveHederaAddress } from '../ens/hederaAddress.ts';
 import { dnsEncode, parseErc7930List, USDC_HEDERA } from '../namer/records.ts';
 import { parsePrice, type Price } from '../provider/price.ts';
@@ -27,6 +28,11 @@ export type ServiceInfo = {
   operatorKey: Uint8Array;
   /** ENSIP-31: whether the name lists USDC on Hedera testnet, null if it has no (valid) preference record. */
   prefersUsdc?: boolean | null;
+  /**
+   * ENSIP-28: the operator's name lists the payee as an account it operates, and the account itself confirms it
+   * (ERC-1271 on Hedera). Null when not checked (no Hedera client given) or the name lists no accounts.
+   */
+  linkedAccount?: boolean | null;
 };
 
 /** Reads ENS text records. A function, so tests can stand in for Sepolia. */
@@ -64,8 +70,24 @@ export function listsUsdc(value: Hex | null): boolean | null {
   return entries.some((e) => e.chainType === 0 && e.chainRef === 296n && e.address.toLowerCase() === USDC_HEDERA.toLowerCase());
 }
 
-/** Looks the service up. Throws if anything a payment depends on is missing or malformed. */
-export async function lookupService(name: string, read: { text: TextReader; address: AddressReader; data?: DataReader }): Promise<ServiceInfo> {
+/**
+ * ENSIP-28 for one payee: is `account` among the operator's listed Hedera accounts, with a proof the account itself
+ * confirms? Null if the operator lists no accounts at all; false if it lists others, or the proof fails.
+ */
+export async function linkedAccount(read: DataReader, hedera: PublicClient, operator: string, account: Address): Promise<boolean | null> {
+  const listed = parseAccounts(await read(operator, accountsKey()));
+  if (listed.length === 0) return null;
+  if (!listed.some((a) => a.toLowerCase() === account.toLowerCase())) return false;
+  return verifyLinked(hedera, operator, account, await read(operator, proofKey(account)));
+}
+
+/** Looks the service up. Throws if anything a payment depends on is missing or malformed. With a Hedera client it
+ *  also checks the operator's ENSIP-28 linked account (`linkedAccount`). */
+export async function lookupService(
+  name: string,
+  read: { text: TextReader; address: AddressReader; data?: DataReader },
+  hedera?: PublicClient,
+): Promise<ServiceInfo> {
   name = normalize(name);
   const operator = name.slice(name.indexOf('.') + 1);
   const [payee, endpoint, price, model, hcsTopic, scheme, pk] = await Promise.all([
@@ -95,5 +117,6 @@ export async function lookupService(name: string, read: { text: TextReader; addr
     operator,
     operatorKey: hexToBytes(pk as Hex),
     prefersUsdc: read.data ? listsUsdc(await read.data(name, 'payment-preference')) : null,
+    linkedAccount: read.data && hedera ? await linkedAccount(read.data, hedera, operator, payee) : null,
   };
 }

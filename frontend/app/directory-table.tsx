@@ -103,6 +103,8 @@ export function DirectoryTable({ operators }: { operators: Operator[] }) {
                         <a href={`${HASHSCAN}/account/${op.account}`}>{short(op.account)}</a>
                       </span>
                     )}
+                    {op.linked && <span className="text-ink">✓ The wallet confirms this name (ENSIP-28, a quantum-safe consent)</span>}
+                    {op.linked === false && <span className="text-ink">⚠ The name lists this wallet, but the wallet doesn&apos;t confirm it</span>}
                   </p>
                   <div className="overflow-x-auto mt-3">
                     <table className="listing">

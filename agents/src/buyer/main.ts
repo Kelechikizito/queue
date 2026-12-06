@@ -47,12 +47,15 @@ const usdc = (units: bigint) => `${(Number(units) / 1e6).toFixed(6)} USDC`;
 // 1. Look the service up in ENS.
 console.log(`1. ${serviceName} in ENS (Sepolia)`);
 const readers = ensReaders(sepoliaClient(process.env.SEPOLIA_RPC_URL));
-const info = await lookupService(serviceName, readers);
+const { publicClient, wallet: relayer } = hederaClients(loadRelayerKey());
+const info = await lookupService(serviceName, readers, publicClient);
 console.log(`   payee ${info.payee}, ${info.priceText}, model ${info.model}`);
 console.log(`   x402 ${info.endpoint}, receipts on HCS ${info.hcsTopic ?? '(none)'}, signed by ${info.operator}'s key`);
+console.log(`   ENSIP-28: ${info.linkedAccount ? 'the payee is a linked account the account itself confirms ✓' : info.linkedAccount === false ? 'NOT confirmed' : 'no linked accounts listed'}`);
+// A name that lists its accounts but not this payee is pointing money somewhere it doesn't vouch for: don't pay.
+if (info.linkedAccount === false) throw new Error(`${info.operator} does not confirm ${info.payee} as its account (ENSIP-28): not paying`);
 
 // Who pays: an AgentAccount (PQ key, relayer pays gas) or a plain wallet (ECDSA, pays its own gas).
-const { publicClient, wallet: relayer } = hederaClients(loadRelayerKey());
 let payer: Payer;
 let signer: VoucherSigner;
 if (accountArg === 'wallet') {
