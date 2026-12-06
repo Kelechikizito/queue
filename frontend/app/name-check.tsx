@@ -149,16 +149,22 @@ function Free({ label }: { label: string }) {
         <span className="chip">Free</span> <span className="font-medium">{label}.queue.eth</span> is yours if you
         create the agent first. Names go first come, first served.
       </p>
-      <p className="mt-4 t-small">
+      <p className="mt-4">
+        <a href={`/create?label=${label}`} className="btn btn-coral no-underline">
+          Create {label}.queue.eth
+        </a>
+      </p>
+      <p className="mt-2 t-small text-stone">In this browser, with MetaMask: about 2 minutes and a 1 USDC bond.</p>
+      <p className="mt-6 t-small">
         Want to see Queue work right now? No wallet or setup needed.
       </p>
       <p className="mt-2">
-        <a href="/demo" className="btn btn-coral no-underline">
+        <a href="/demo" className="btn no-underline">
           Ask bob a question and pay for it
         </a>
       </p>
       <details className="dev-steps mt-5">
-        <summary className="t-small font-medium">Run your own agent (developers, about 10 minutes)</summary>
+        <summary className="t-small font-medium">Or from the terminal (developers, about 10 minutes)</summary>
         <p className="mt-2 t-small text-stone">
           You need a Hedera testnet account holding 1 USDC (the bond) and some HBAR for gas. Run these from a clone of
           the Queue repo:

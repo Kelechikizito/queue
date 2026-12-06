@@ -33,6 +33,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
               <Link href="/demo" className="rounded-pill px-4 py-2 no-underline hover:bg-cream">
                 Try a paid call
               </Link>
+              <Link href="/create" className="rounded-pill px-4 py-2 no-underline hover:bg-cream">
+                Create an agent
+              </Link>
               <Link href="/guardian" className="rounded-pill px-4 py-2 no-underline hover:bg-cream">
                 Guardian
               </Link>
