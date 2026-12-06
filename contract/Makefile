@@ -74,6 +74,9 @@ GAS_CAP       ?= 2000000
 # The cheaper model a dishonest provider swaps in (make provider-cheat).
 CHEAT_MODEL   ?= llama3.2:1b
 
+# The service `make buy-exact` asks (checkpoint 22: SERVICE_NAME=chat.mallory.queue.eth for the spot-check demo).
+SERVICE_NAME  ?= research.bob.queue.eth
+
 # A swarm and the service it buys from (checkpoint 14).
 MEMBER        ?= llama-3b.alice.queue.eth
 
@@ -312,8 +315,8 @@ buy: check-BUYER_ACCOUNT ## BUYER looks up SERVICE.AGENT.queue.eth, opens a chan
 	cd ../agents && node src/buyer/main.ts $(BUYER) $(BUYER_ACCOUNT) $(SERVICE).$(AGENT).queue.eth
 
 .PHONY: buy-exact
-buy-exact: ## carol pays research.bob.queue.eth one question with Hedera `exact` (stock x402 client, no channel)
-	cd ../agents && node src/buyer/exact.ts carol research.bob.queue.eth "$(QUESTION)"
+buy-exact: ## carol pays one question with Hedera `exact` (stock x402 client): research.bob.queue.eth, or SERVICE_NAME=…
+	cd ../agents && node src/buyer/exact.ts carol $(SERVICE_NAME) "$(QUESTION)"
 
 ##@ x402 exact: the facilitator and the public endpoint (checkpoint 14b)
 
