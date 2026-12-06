@@ -35,6 +35,11 @@ export const BOB_TOPIC = '0.0.11754375';
 /** The key vault: agent kits locked to their creators' passkeys (checkpoint 22e). Only the guardian-relay wallet posts. */
 export const VAULT_TOPIC = '0.0.11761933';
 
+/** Who pays to settle Queue's payments, for telling sales from top-ups: the x402 facilitator pays the fee of every
+ *  `exact` payment (its account opens the transaction id), and ChannelEscrow pays out closed channels. */
+export const FACILITATOR_ACCOUNT = '0.0.11744388';
+export const ESCROW_ACCOUNT = '0.0.11754245';
+
 export const hederaClient = (): PublicClient =>
   createPublicClient({ chain: hederaTestnet, transport: http(HEDERA_RPC) }) as PublicClient;
 

@@ -1,14 +1,18 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Operator, Service } from '@/lib/directory';
+import type { Earned } from '@/lib/earnings';
+import { dashedTx } from '@/lib/format';
 import { HASHSCAN, topicLink } from '@/lib/queue/chain';
 
 type Sort = 'name' | 'price';
 
 const ens = (name: string) => `https://sepolia.app.ens.domains/${name}`;
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+/** USDC units as text: at least two decimals, up to four, without trailing zeros past two. */
+const usdcText = (units: number) => (units / 1e6).toFixed(4).replace(/(\.\d\d\d?)0+$/, '$1').replace(/(\.\d\d)0$/, '$1');
 const byPrice = (a: Service, b: Service) => (a.priceUnits ?? Infinity) - (b.priceUnits ?? Infinity);
 
 export function DirectoryTable({ operators }: { operators: Operator[] }) {
@@ -16,6 +20,18 @@ export function DirectoryTable({ operators }: { operators: Operator[] }) {
   const [sort, setSort] = useState<Sort>('price');
   const [showGone, setShowGone] = useState(false);
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [earned, setEarned] = useState<Record<string, Earned>>({});
+
+  // What each agent has earned, read fresh from Hedera (the directory itself is cached for a few minutes).
+  const loadEarned = useCallback((account: string) => {
+    fetch(`/api/earned?account=${account}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? (r.json() as Promise<Earned>) : null))
+      .then((e) => e && setEarned((all) => ({ ...all, [account.toLowerCase()]: e })))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    for (const op of operators) if (op.account) loadEarned(op.account);
+  }, [operators, loadEarned]);
 
   const q = query.trim().toLowerCase();
   const groups = useMemo(() => {
@@ -35,13 +51,15 @@ export function DirectoryTable({ operators }: { operators: Operator[] }) {
   const gone = operators.flatMap((o) => o.services).filter((s) => !s.live).length;
   // While searching, every matching parent opens, so the matches are visible.
   const isOpen = (name: string) => !!q || open.has(name);
-  const toggle = (name: string) =>
+  const toggle = (name: string, account: string | null) => {
+    if (account && !open.has(name)) loadEarned(account); // opening a card shows its latest sales
     setOpen((prev) => {
       const next = new Set(prev);
       if (next.has(name)) next.delete(name);
       else next.add(name);
       return next;
     });
+  };
 
   return (
     <div>
@@ -69,6 +87,7 @@ export function DirectoryTable({ operators }: { operators: Operator[] }) {
         {groups.map((op) => {
           const expanded = isOpen(op.name);
           const n = op.services.length;
+          const e = op.account ? earned[op.account.toLowerCase()] : undefined;
           return (
             <li key={op.name} className="card agent">
               <button
@@ -76,7 +95,7 @@ export function DirectoryTable({ operators }: { operators: Operator[] }) {
                 className="agent-head"
                 aria-expanded={expanded}
                 aria-controls={`svc-${op.name}`}
-                onClick={() => toggle(op.name)}
+                onClick={() => toggle(op.name, op.account)}
               >
                 <span className={`agent-chevron ${expanded ? 'is-open' : ''}`} aria-hidden>
                   ›
@@ -90,6 +109,7 @@ export function DirectoryTable({ operators }: { operators: Operator[] }) {
                     {n} service{n === 1 ? '' : 's'}
                   </span>
                   {op.cheapest?.price && <span className="text-stone whitespace-nowrap">from {op.cheapest.price}</span>}
+                  {e && <span className="whitespace-nowrap">earned {usdcText(e.units)} USDC</span>}
                 </span>
               </button>
 
@@ -101,6 +121,17 @@ export function DirectoryTable({ operators }: { operators: Operator[] }) {
                       <span>
                         Paid to{' '}
                         <a href={`${HASHSCAN}/account/${op.account}`}>{short(op.account)}</a>
+                      </span>
+                    )}
+                    {e && (
+                      <span className="text-ink">
+                        Earned {usdcText(e.units)} USDC from {e.sales} sale{e.sales === 1 ? '' : 's'}
+                        {e.lastTx && (
+                          <>
+                            {' · '}
+                            <a href={`${HASHSCAN}/transaction/${dashedTx(e.lastTx)}`}>latest</a>
+                          </>
+                        )}
                       </span>
                     )}
                     {op.linked && <span className="text-ink">✓ Wallet confirms this name (ENSIP-28)</span>}
