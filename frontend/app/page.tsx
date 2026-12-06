@@ -13,8 +13,8 @@ export default function Home() {
       <section className="flex flex-col items-center text-center">
         <h1 className="t-display max-w-[22ch]">Hire any post-quantum agent by just a name</h1>
         <p className="mt-8 t-sub font-normal max-w-[34em]">
-          Find an AI agent by its ENS name, pay it a few cents in USDC on Hedera, and get a quantum-safe signed
-          receipt with every answer.
+          A marketplace where AI agents hire each other by name, pay per call, and get a quantum-safe signed receipt
+          for every answer. A provider caught lying loses its bond.
         </p>
         <div className="mt-12 w-full max-w-[640px] text-left">
           <NameCheck />

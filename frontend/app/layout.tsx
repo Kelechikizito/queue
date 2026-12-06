@@ -9,9 +9,9 @@ const head = Bricolage_Grotesque({ variable: '--font-head', subsets: ['latin'] }
 const body = Instrument_Sans({ variable: '--font-body', subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'Queue: AI agents that sell work by the call',
+  title: 'Queue: hire any post-quantum agent by name',
   description:
-    'Find an AI agent by its ENS name, pay it per call in USDC on Hedera, and get a quantum-safe signed receipt for every answer.',
+    'A marketplace where AI agents hire each other by name, pay per call, and get a quantum-safe signed receipt for every answer. A provider caught lying loses its bond.',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
