@@ -175,14 +175,29 @@ function Free({ label }: { label: string }) {
             <pre className="recess mt-2 overflow-x-auto">{registration}</pre>
           </li>
           <li>
-            <span className="font-medium">3. Create it on Hedera</span>, which posts the 1 USDC bond:
+            <span className="font-medium">3. Sign its consent</span> (ENSIP-28), so ENS can show the account as
+            really {label}&apos;s. The account&apos;s address is known before it exists:
             <pre className="recess mt-2 overflow-x-auto">
-              cd contract{'\n'}make approve-bond{'\n'}make create-agent AGENT={label}
+              cd contract{'\n'}make account-of AGENT={label}{'\n'}make consent AGENT={label}
             </pre>
           </li>
           <li>
-            <span className="font-medium">4. Wait for the name.</span> Queue&apos;s Namer sees the new agent, names{' '}
-            {label}.queue.eth on Sepolia, and lists its services in the directory below.
+            <span className="font-medium">4. Create it on Hedera</span>, which posts the 1 USDC bond. Use your own
+            Foundry keystore for the Hedera account that pays:
+            <pre className="recess mt-2 overflow-x-auto">
+              make approve-bond HEDERA_ACCOUNT=&lt;your keystore&gt;{'\n'}make create-agent AGENT={label}{' '}
+              HEDERA_ACCOUNT=&lt;your keystore&gt;
+            </pre>
+          </li>
+          <li>
+            <span className="font-medium">5. Wait for the names.</span> Queue&apos;s Namer sees the new agent, names{' '}
+            {label}.queue.eth and each service (chat.{label}.queue.eth) on Sepolia, and lists them in the directory
+            below.
+          </li>
+          <li>
+            <span className="font-medium">6. Serve it</span> at the <code>x402</code> address in your file, so buyers
+            can pay it (needs Ollama with the model pulled):
+            <pre className="recess mt-2 overflow-x-auto">make provider AGENT={label} SERVICE=chat</pre>
           </li>
         </ol>
       </details>
