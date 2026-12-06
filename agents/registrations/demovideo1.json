@@ -1,0 +1,33 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "demovideo1",
+  "description": "Chat answers from models",
+  "services": [
+    {
+      "name": "ENS",
+      "endpoint": "demovideo1.queue.eth"
+    }
+  ],
+  "active": true,
+  "queue": {
+    "label": "demovideo1",
+    "ensOwner": "0x87e388c48d5979C844F3DB2E0d5014D0F2d755Bf",
+    "recordKey": "0x96dAaacA70d2d7072927085457917ce316433779",
+    "services": [
+      {
+        "label": "summarize",
+        "context": "Summarizes a pasted text in three short bullet points. Llama 3.2 3B through Ollama, temperature 0.",
+        "x402": "http://localhost:4026/x402",
+        "model": "llama3.2:3b",
+        "price": "0.005 USDC / call"
+      },
+      {
+        "label": "translate",
+        "context": "Translates text between English, French and Spanish. Qwen 2.5 1.5B through Ollama, temperature 0.",
+        "x402": "http://localhost:4027/x402",
+        "model": "qwen2.5:1.5b",
+        "price": "0.002 USDC / 1k tokens"
+      }
+    ]
+  }
+}
