@@ -93,3 +93,18 @@ test('the kit holds both keys and the registration that names the record key', (
   assert.equal(kit.registration.queue.recordKey, keys.record.address);
   assert.equal(kit.agent.secretKey, keys.agent.secretKey);
 });
+
+test('a guardian is none or a P-256 public key, as AgentAccount checks', async () => {
+  const { guardianOf, NO_GUARDIAN } = await import('../lib/create/agent.ts');
+  const { p256 } = await import('@noble/curves/nist.js');
+  const word = (n: bigint) => `0x${n.toString(16).padStart(64, '0')}` as `0x${string}`;
+  const pt = p256.Point.BASE.multiply(123456789n).toAffine();
+
+  assert.deepEqual(guardianOf(undefined), NO_GUARDIAN, 'no guardian sent: none');
+  assert.deepEqual(guardianOf({ x: NO_GUARDIAN.x, y: NO_GUARDIAN.y }), NO_GUARDIAN);
+  assert.deepEqual(guardianOf({ x: word(pt.x).toUpperCase().replace('0X', '0x'), y: word(pt.y) }), { x: word(pt.x), y: word(pt.y) }, 'a real key, lower-cased');
+  assert.equal(guardianOf({ x: word(pt.x), y: word(pt.y + 1n) }), null, 'off the curve');
+  assert.equal(guardianOf({ x: word(pt.x), y: NO_GUARDIAN.y }), null, 'half zero');
+  assert.equal(guardianOf({ x: '0x12', y: word(pt.y) }), null, 'not 32 bytes');
+  assert.equal(guardianOf('nope'), null);
+});

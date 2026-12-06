@@ -42,11 +42,14 @@ export function GuardianClient({ defaultAccount }: { defaultAccount: Address }) 
     setLoading(false);
   }
 
-  // The default account, once, on arrival.
+  // On arrival: the account in ?account= (linked from /create after making an agent), else the default.
   useEffect(() => {
     let current = true;
-    void readState(defaultAccount).then((result) => {
+    const asked = new URLSearchParams(window.location.search).get('account');
+    const start = asked && isAddress(asked) ? asked : defaultAccount;
+    void readState(start).then((result) => {
       if (!current) return;
+      setAccount(start);
       setState(result.state);
       if (result.error) setMessage({ ok: false, text: result.error });
       setLoading(false);

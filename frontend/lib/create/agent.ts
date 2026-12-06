@@ -3,6 +3,7 @@
 // agents/src/account/message.ts and agents/src/ens/consent.ts (Vercel builds only frontend/). scripts/create.test.mts
 // checks each copy against the original.
 
+import { p256 } from '@noble/curves/nist.js';
 import { getAddress, isAddress, parseAbi, type Address, type Hex } from 'viem';
 
 import { consentDigest } from '../queue/consent.ts';
@@ -17,6 +18,25 @@ export const VERIFIER: Address = '0xE61137F388DB84725338cD4376849893C1868cfE';
 export const POLICY = { maxChannel: 2_000_000n, dailyLimit: 5_000_000n, maxApproval: 2_000_000n } as const;
 /** No passkey guardian: held calls can only expire or be cancelled. */
 export const NO_GUARDIAN = { x: `0x${'00'.repeat(32)}` as Hex, y: `0x${'00'.repeat(32)}` as Hex } as const;
+
+/** A passkey's P-256 public key: approves held calls, tightens the policy, freezes. Part of the account's address. */
+export type Guardian = { x: Hex; y: Hex };
+
+const WORD = /^0x[0-9a-fA-F]{64}$/;
+
+/** The guardian as the account would take it (none, or a point on P-256, as `AgentAccount` checks), or null. */
+export function guardianOf(g: unknown): Guardian | null {
+  if (g === undefined || g === null) return { ...NO_GUARDIAN };
+  const { x, y } = g as { x?: unknown; y?: unknown };
+  if (typeof x !== 'string' || typeof y !== 'string' || !WORD.test(x) || !WORD.test(y)) return null;
+  if (BigInt(x) === 0n && BigInt(y) === 0n) return { ...NO_GUARDIAN };
+  try {
+    p256.Point.fromAffine({ x: BigInt(x), y: BigInt(y) }).assertValidity();
+  } catch {
+    return null;
+  }
+  return { x: x.toLowerCase() as Hex, y: y.toLowerCase() as Hex };
+}
 
 /** Every Queue consent lapses with queue.eth itself: 2027-12-04 (agents/src/ens/consent.ts CONSENT_EXPIRES_AT). */
 export const CONSENT_EXPIRES_AT = 1_827_878_400n;

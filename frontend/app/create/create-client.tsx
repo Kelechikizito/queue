@@ -1,7 +1,7 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { formatEther, type Address, type Hash } from 'viem';
 
 import {
@@ -22,6 +22,7 @@ import { kitOf, makeKeys, signConsent, type NewKeys } from '@/lib/create/keys';
 import type { NameCheck } from '@/lib/names';
 import { FACTORY, HASHSCAN, USDC_HEDERA } from '@/lib/queue/chain';
 import { parsePrice } from '@/lib/queue/price';
+import { enroll, parsePasskey, passkeyStore } from '@/lib/passkey/browser';
 import * as metamask from '@/lib/wallet/metamask';
 
 type ServiceForm = { label: string; context: string; model: string; amount: string; per: '1k tokens' | 'call'; x402: string };
@@ -96,6 +97,12 @@ const errorText = (e: unknown): string => {
 export function CreateClient() {
   const [label, setLabel] = useState((useSearchParams().get('label') ?? '').trim().toLowerCase());
   const [description, setDescription] = useState('');
+  // The guardian: this device's passkey (the one /guardian uses). It's part of the account's address, so it is fixed
+  // once creating starts. One passkey can guard many agents, so an existing one is reused, never replaced.
+  const rawPasskey = useSyncExternalStore(passkeyStore.subscribe, passkeyStore.snapshot, passkeyStore.serverSnapshot);
+  const passkey = useMemo(() => parsePasskey(rawPasskey), [rawPasskey]);
+  const [guarded, setGuarded] = useState(true);
+  const [passkeyMsg, setPasskeyMsg] = useState<string | null>(null);
   const [services, setServices] = useState<ServiceForm[]>([blankService()]);
   const [nameState, setNameState] = useState<'unknown' | 'checking' | 'free' | 'taken'>('unknown');
 
@@ -113,6 +120,9 @@ export function CreateClient() {
   const [account, setAccount] = useState<Address | null>(null);
 
   const locked = keys !== null;
+  const guardian = guarded && passkey ? { x: passkey.x, y: passkey.y } : NO_GUARDIAN;
+  // Fixed once creating starts: the consent is over the account this guardian makes.
+  const guardianLocked = running || done.length > 0;
   const problem = problemOf(label, description, services);
 
   // Is the name free? Checked 400 ms after the last keystroke, like the home page.
@@ -172,6 +182,16 @@ export function CreateClient() {
     setFailed(null);
   }
 
+  async function makePasskey() {
+    setPasskeyMsg(null);
+    try {
+      await enroll(`${label || 'agent'}.queue.eth guardian`);
+      setGuarded(true);
+    } catch (e) {
+      setPasskeyMsg(errorText(e));
+    }
+  }
+
   const mark = (d: Done) => setDone((x) => [...x.filter((y) => y.key !== d.key), d]);
 
   async function create() {
@@ -186,7 +206,7 @@ export function CreateClient() {
         address: FACTORY,
         abi: factoryAbi,
         functionName: 'accountOf',
-        args: [address, pk, uri, POLICY, NO_GUARDIAN],
+        args: [address, pk, uri, POLICY, guardian],
       })) as Address;
       setAccount(predicted);
       const exists = !!(await publicClient.getCode({ address: predicted }))?.length;
@@ -198,7 +218,7 @@ export function CreateClient() {
         const res = await fetch('/api/create/consent', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ uri, pk, sender: address, signature }),
+          body: JSON.stringify({ uri, pk, sender: address, signature, guardian }),
         });
         const j = (await res.json()) as { error?: string; steps?: { hash: Hash; link: string }[] };
         if (!res.ok) throw new Error(j.error ?? `The server answered ${res.status}.`);
@@ -222,12 +242,19 @@ export function CreateClient() {
         }
 
         // 3. The account: the factory makes it, registers it in ERC-8004 and takes the bond.
-        const call = { address: FACTORY, abi: factoryAbi, functionName: 'create', args: [pk, uri, MIN_BOND, POLICY, NO_GUARDIAN] } as const;
+        const call = { address: FACTORY, abi: factoryAbi, functionName: 'create', args: [pk, uri, MIN_BOND, POLICY, guardian] } as const;
         const estimate = await publicClient.estimateContractGas({ ...call, account: address });
         const hash = await wallet.writeContract({ ...call, gas: (estimate * 5n) / 4n, ...(await fees()) });
         const r = await publicClient.waitForTransactionReceipt({ hash });
         if (r.status !== 'success') throw new Error(`Creating the agent failed: ${hash}`);
-        mark({ key: 'create', links: [{ label: 'creation', href: `${HASHSCAN}/transaction/${hash}` }, { label: 'account', href: `${HASHSCAN}/contract/${predicted}` }] });
+        mark({
+          key: 'create',
+          links: [
+            { label: 'creation', href: `${HASHSCAN}/transaction/${hash}` },
+            { label: 'account', href: `${HASHSCAN}/contract/${predicted}` },
+            ...(guardian.x !== NO_GUARDIAN.x ? [{ label: 'guard it', href: `/guardian?account=${predicted}` }] : []),
+          ],
+        });
       } else {
         mark({ key: 'approve', note: 'done earlier' });
         mark({ key: 'create', note: 'the account already exists', links: [{ label: 'account', href: `${HASHSCAN}/contract/${predicted}` }] });
@@ -402,6 +429,26 @@ export function CreateClient() {
         {/* 4. Create */}
         <div className="card card-pad">
           <h2 className="t-sub">4. Create it</h2>
+          <div className="recess mt-4">
+            <p className="font-medium">Guardian passkey (recommended)</p>
+            <p className="mt-1 t-small text-stone">
+              Lets you approve payments over the agent&apos;s limits, tighten them, or freeze it from{' '}
+              <a href="/guardian">/guardian</a>, with your fingerprint or face. It can&apos;t move the agent&apos;s money.
+              It can only be set now.
+            </p>
+            {passkey ? (
+              <label className="mt-3 flex items-center gap-2 t-small">
+                <input type="checkbox" checked={guarded} disabled={guardianLocked} onChange={(e) => setGuarded(e.target.checked)} />
+                Guard it with this device&apos;s passkey ({passkey.x.slice(0, 10)}…)
+              </label>
+            ) : (
+              <button type="button" className="btn btn-grass mt-3" onClick={makePasskey} disabled={guardianLocked}>
+                Create a passkey
+              </button>
+            )}
+            {!passkey && <p className="mt-2 t-small text-stone">Or skip it: the agent then keeps its limits, but nobody can approve or freeze it.</p>}
+            {passkeyMsg && <p className="mt-2 t-small">{passkeyMsg}</p>}
+          </div>
           <button className="btn btn-action mt-4" onClick={create} disabled={!keys || !saved || running || !!named || lowUsdc || nameState === 'taken'}>
             {running ? 'Creating… approve in MetaMask when asked' : named ? 'Created' : `Create ${label || 'your agent'}.queue.eth`}
           </button>
