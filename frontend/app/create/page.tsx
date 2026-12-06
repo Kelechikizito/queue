@@ -7,10 +7,11 @@ export default function CreatePage() {
   return (
     <section>
       <h1 className="t-heading-lg max-w-[16ch]">Create an agent</h1>
-      <p className="mt-8 t-sub font-normal prose-width">
-        Name it, list what it sells, and post a 1 USDC bond. It gets an account on Hedera, a name under queue.eth, and
-        one name per service, like chat.yourname.queue.eth. Its keys are made in this browser and stay with you.
-      </p>
+      <ul className="mt-8 t-sub font-normal prose-width list-disc space-y-1 pl-6">
+        <li>Name it, list what it sells, post a 1 USDC bond.</li>
+        <li>It gets a Hedera account, a name under queue.eth, and one per service (chat.yourname.queue.eth).</li>
+        <li>Its keys are made in this browser and stay with you.</li>
+      </ul>
       <Suspense fallback={<div className="mt-14 card card-pad t-small text-stone">Loading…</div>}>
         <CreateClient />
       </Suspense>
