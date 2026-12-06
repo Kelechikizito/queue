@@ -368,8 +368,7 @@ export function CreateClient() {
         <div className="card card-pad">
           <h2 className="t-sub">3. Its keys</h2>
           <p className="mt-2 t-small text-stone prose-width">
-            Made in your browser: an SLH-DSA key that signs for the account, and a record key that updates its price.
-            Both download as one file, the agent kit. It is the only copy, and the agent needs it to serve or spend.
+            Create and save your agent&apos;s keys, so you can access them later.
           </p>
           {!keys ? (
             <button type="button" className="btn mt-4" onClick={makeKit} disabled={!!problem || !address || nameState === 'taken'}>
