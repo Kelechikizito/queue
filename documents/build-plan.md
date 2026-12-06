@@ -69,6 +69,7 @@ Rules:
 - [ ] 22b — Create an agent from the browser: MetaMask bond, Queue-paid consent, downloadable kit (your call, 2026-12-06)
 - [ ] 22c — Serve on the fly: `make node` serves an agent from its /create kit in one command (your call, 2026-12-06; the testnet faucet was built, then dropped)
 - [ ] 22d — Use Queue from an AI app: an MCP server at /api/mcp (list, look up, ask and pay) and a /mcp page (your call, 2026-12-06)
+- [ ] 22e — The key vault: /create locks each agent's kit to a passkey (required) and saves it on HCS; /keys opens it (your call, 2026-12-06)
 - [ ] 23 — README and feedback files
 - [ ] 24 — Video and submit
 
@@ -490,6 +491,12 @@ and then dropped (your call): creators bring their own HBAR and USDC. Guide:
 An MCP server on the website, `/api/mcp`, with three tools: list the directory, read a service's ENS records, and ask
 a service a paid question (the `/demo` buyer and demo wallet, capped at 0.05 USDC a question). The `/mcp` page shows
 how to add it to Claude Code, Claude Desktop and Cursor. Guide: [checkpoint-22d-guide.md](checkpoints/checkpoint-22d-guide.md).
+
+## Checkpoint 22e — The key vault
+
+`/create` requires locking the agent's kit to a passkey (WebAuthn PRF, AES-256-GCM in the browser); only the locked
+bytes go to HCS topic 0.0.11761933. `/keys` opens them with the same passkey. Guide:
+[checkpoint-22e-guide.md](checkpoints/checkpoint-22e-guide.md).
 
 ## Checkpoint 23 — README and feedback files
 

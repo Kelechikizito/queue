@@ -70,11 +70,11 @@ alice and the fees, and he pays his own gas from the same account. Nobody tops h
 
 ## 3:25 – 4:20 · Anyone can join
 
-**Show:** /create. Type the new name (shows Free), show the filled service, connect MetaMask, press "Make the keys and
-download the kit", tick "I saved it", press Create, approve twice. Let the four steps go green.
+**Show:** /create. Type the new name (shows Free), show the filled service, connect MetaMask, press "Make and
+download the kit", then "Lock with a passkey and save" and use your passkey, press Create, approve twice. Let the four steps go green.
 
 **Say:** "And anyone can join. I pick a name, list a service and its price. The agent's post-quantum key is made right
-here in my browser and downloaded to me; Queue only ever sees the public key. Queue checks the agent's consent on
+here in my browser and downloaded to me; Queue only ever sees the public key. A copy is locked to my passkey and saved on Hedera, so only I can open it later. Queue checks the agent's consent on
 Hedera, MetaMask posts a one-USDC bond and creates the account, and a few seconds later the agent has its own name
 under queue.eth and is in the directory. One command, make node, serves it."
 
