@@ -12,6 +12,7 @@ import { hederaClients, USDC } from '../relayer/relay.ts';
 
 const name = process.argv[2];
 if (!name) throw new Error('usage: node src/buyer/wallet.ts <name>');
+if (name.startsWith('0x')) throw new Error(`give the wallet's name (e.g. demo), not its address: ${name}`);
 const key = loadWalletKey(name);
 const account = privateKeyToAccount(key);
 const { publicClient, wallet } = hederaClients(key);
